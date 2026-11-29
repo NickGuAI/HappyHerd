@@ -1,3 +1,7 @@
+# November 29 — Connect the apps to a server that also serves the web app
+
+- The iPhone and Mac apps now accept a self-hosted server that also serves the web app, instead of reporting that it is not a valid HappyHerd server. Opening the server's address in a browser still shows the web app. Only the server needs updating; existing app builds work.
+
 # November 27 — Close out temporary work
 
 - Newly created BigBoss definitions ask the existing report job to check temporary work directories on reachable machines, route leftovers to their owner, and read the report back from its destination before counting it as delivered. Existing Assistant definitions and scheduled jobs are preserved when upgrading the CLI.
