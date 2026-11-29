@@ -47,9 +47,19 @@ describe('root banner', () => {
             expect(response.body).toBe(ROOT_BANNER);
         });
 
+        it('marks the banner as depending on Accept so caches do not serve it to browsers', async () => {
+            const app = await startServer(true);
+
+            const response = await getRoot(app, 'text/plain');
+
+            const vary = String(response.headers.vary ?? '').split(',').map((value) => value.trim().toLowerCase());
+            expect(vary).toContain('accept');
+        });
+
         it.each([
             ['text/html', 'text/html'],
             ['a browser default', BROWSER_ACCEPT],
+            ['any type', '*/*'],
         ])('returns the web app to a request asking for %s', async (_label, accept) => {
             const app = await startServer(true);
 

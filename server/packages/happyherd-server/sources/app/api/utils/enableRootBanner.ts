@@ -34,6 +34,7 @@ export function enableRootBanner<
             .split(',')
             .map((part) => part.split(';')[0].trim().toLowerCase());
         if (mediaTypes.includes('text/plain') && !mediaTypes.includes('text/html')) {
+            reply.header('vary', 'Accept');
             return reply.type('text/plain; charset=utf-8').send(ROOT_BANNER);
         }
     });
