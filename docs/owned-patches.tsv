@@ -937,3 +937,6 @@ ISSUE_504_REVIEW_BASELINES	code-ready	test(changelog): refresh precise WAL maint
 ISSUE_506_SETUP_FIXTURE	code-ready	test(setup): close idle fixture connections between CLI calls	server/packages/happyherd-cli/src/commands/setup.test.ts
 ISSUE_508_WORK_CLOSEOUT	code-ready	fix(workflow): close out temporary work and verify report delivery	server/packages/happyherd-cli/src/agentContext/defaultAssistant.test.ts
 ISSUE_508_CHANGELOG_BASELINES	code-ready	test(changelog): refresh temporary work closeout baselines	docs/acceptance/issue-287/golden/production-changelog-latest-entries-light-390.png
+ISSUE_511_ROOT_BANNER	code-ready	fix(server): identify the server to apps when it serves the web app	server/packages/happyherd-server/sources/app/api/utils/enableRootBanner.spec.ts
+ISSUE_511_CHANGELOG_BASELINES	code-ready	test(changelog): refresh server banner baselines	docs/acceptance/issue-287/golden/production-changelog-latest-entries-light-390.png
+ISSUE_511_ROOT_BANNER_VARY	code-ready	fix(server): vary the root banner by Accept	server/packages/happyherd-server/sources/app/api/utils/enableRootBanner.spec.ts
