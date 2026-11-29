@@ -20,6 +20,7 @@ import { enableMonitoring } from "./utils/enableMonitoring";
 import { enableErrorHandlers } from "./utils/enableErrorHandlers";
 import { enableAuthentication } from "./utils/enableAuthentication";
 import { enableResponseCompression } from "./utils/enableResponseCompression";
+import { enableRootBanner } from "./utils/enableRootBanner";
 import { userRoutes } from "./routes/userRoutes";
 import { feedRoutes } from "./routes/feedRoutes";
 import { kvRoutes } from "./routes/kvRoutes";
@@ -63,13 +64,9 @@ export async function startApi(opts: StartApiOptions = {}) {
         (_req, body, done) => done(null, body),
     );
 
-    // Root handler — when not serving a static webapp, return a banner.
-    // When serving a static webapp, @fastify/static handles `/` via its index.
-    if (!opts.staticDir) {
-        app.get('/', function (request, reply) {
-            reply.send('Welcome to HappyHerd Server!');
-        });
-    }
+    // Root handler — the banner identifies the server to the apps. When serving
+    // a static webapp, @fastify/static handles `/` for browsers via its index.
+    enableRootBanner(app, !!opts.staticDir);
 
     // Create typed provider
     app.setValidatorCompiler(validatorCompiler);
