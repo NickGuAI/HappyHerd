@@ -38,6 +38,7 @@ skill or skills required by the current evidence.
 | Implement and deliver exactly one existing GitHub issue | [`happyherd-eng-deliver`](skills/happyherd-eng-deliver/SKILL.md) |
 | Verify one delivered revision and decide which activation, if any, is required | [`happyherd-eng-signoff`](skills/happyherd-eng-signoff/SKILL.md) |
 | Merge one explicitly approved upstream SHA without squashing | [`happyherd-sync-upstream`](skills/happyherd-sync-upstream/SKILL.md) |
+| Move a self-hosted server and its data to another host, keeping its address | [`happyherd-migrate-server`](skills/happyherd-migrate-server/SKILL.md) |
 | Add, change, test, or diagnose a provider vertical slice | [`happyherd-update-provider`](skills/happyherd-update-provider/SKILL.md) |
 | Gate a safeguarded Human turn when HappyHerd injects the skill | [`happyherd-user-safeguard`](skills/happyherd-user-safeguard/SKILL.md) |
 | Maintain or migrate one Commander's L2/L3 memory from evidence | [`commander-memory-cleanup`](skills/commander-memory-cleanup/SKILL.md) |

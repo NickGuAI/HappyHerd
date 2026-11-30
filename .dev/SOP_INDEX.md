@@ -30,6 +30,7 @@ impose that source-state gate.
 | Troubleshooting and diagnostics | CLI README, `docs/runtime-isolation.md` | native `happyherd doctor`, `scripts/health-happyherd-agent.sh` |
 | Component-native deployment | `docs/deployment.md`, `docs/runtime-isolation.md` | `scripts/build-server-image.sh`, `scripts/deploy-server.sh`, `scripts/install-host-cli.sh`, `scripts/install-linux-daemon-bootstrap.sh`, `scripts/install-agent-runtime.sh` |
 | Combined post-update server/daemon restart and read-back | `.dev/playbooks/post-update-restart.md`, `docs/deployment.md`, `docs/runtime-isolation.md` | `.github/workflows/server-image.yml`, `scripts/deploy-server.sh`, `scripts/install-host-cli.sh`, `scripts/start-host-daemon.sh`, native `happyherd daemon` commands |
+| Move a self-hosted server and its data to another host | `.dev/skills/happyherd-migrate-server/SKILL.md` and its `references/` | Operator-built copy, compare and merge tools meeting the skill's contracts; native `happyherd daemon` commands |
 | `/automations` production profiling | `docs/automations-profiling.md` | Browser Performance API, private container metrics, retained server and daemon logs |
 | Unattended automation provider onboarding | `.dev/playbooks/automation-unattended-smoke.md` | CLI automation/permission lifecycle tests, then one authenticated harmless provider smoke |
 | AgentContext ownership | `docs/agentcontext-authority.md` | CLI Commander/context tests |
