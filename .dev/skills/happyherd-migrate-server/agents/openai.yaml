@@ -1,0 +1,4 @@
+interface:
+  display_name: "HappyHerd Migrate Server"
+  short_description: "Move a self-hosted HappyHerd server to another host"
+  default_prompt: "Use $happyherd-migrate-server to plan, rehearse, and run this HappyHerd server move with a short write pause, keeping the public address and the source as the undo until acceptance."
