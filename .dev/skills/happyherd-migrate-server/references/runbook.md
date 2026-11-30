@@ -28,11 +28,11 @@ acceptance criteria, boundaries and rollback order apply to every step here.
 | 2 | DNS status: the record still names the source, at the low TTL | none | `dig` | none |
 | 3 | Save each daemon host's `happyherd daemon list`; preflight dry run; freeze; last delta; full re-read compare; the source stays stopped | starts | 0 missing, 0 extra, 0 differ, and the source still stopped | resume the source; `/health` returns 200 |
 | 4 | Merge, only if the target diverged: stop the target's old server; clone its folder; dry run; apply; independent verify | continues | 0 conflicts, or an owner-approved resolution; verify OK | restart the target's old server on its untouched folder; then step 3's undo |
-| 5 | Start the target on the final copy; read through the API on loopback | continues | machines, sessions and messages read and decrypt | the rollback order: revert the target to its previous folder, then resume the source |
+| 5 | Start the target on the final copy; read through the API on loopback | continues | machines, sessions and messages read and decrypt | the rollback order (DNS has not moved, so its step 3 only resumes the source); revert the target to its previous folder only after the source serves |
 | 6 | `PUBLIC_URL` and the injected `serverUrl` set to `https://<public-host>` | continues | service definition and web root (criterion 4) | revert them, then step 5's undo |
-| 7 | Guarded DNS switch in one atomic change; then any daemon on a temporary address moves to `<public-host>` | ends one TTL later | criterion 6 | the rollback order, with the DNS undo as its step 2 |
-| 8 | Acceptance | none | criterion 7 | as step 7; once clients write on the target, an undo loses those writes |
-| 9 | Retire the source: remove its deployment or disable its service; keep its data and secret | none | nothing answers from the source; its data is present | the rollback order, with a redeploy of the source on its kept data and the DNS undo as its step 2; time the redeploy in rehearsal |
+| 7 | Guarded DNS switch in one atomic change; then any daemon on a temporary address moves to `<public-host>` | ends one TTL later | criterion 6 | the rollback order, with the DNS undo in its step 3 |
+| 8 | Acceptance | none | criterion 7 | as step 7; the target's writes since step 7 stay in its fenced folder for the owner's merge-or-discard decision |
+| 9 | Retire the source: remove its deployment or disable its service; keep its data and secret | none | nothing answers from the source; its data is present | the rollback order, with a redeploy of the source on its kept data and the DNS undo in its step 3; time the redeploy in rehearsal |
 | 10 | Nightly backup, restore test on another machine, second copy of the secret | none | criterion 9 | none |
 
 Freeze the source by pausing or stopping the server process only, never by
@@ -115,8 +115,8 @@ report() {
 
 - Rehearse every step that has never run, on a copy or a non-production
   instance: freeze and resume, merge apply and verify, activate and revert,
-  the DNS change as a dry run, and the rollback order with a daemon connected.
-  Record each duration.
+  the DNS change as a dry run, and the rollback order, fence included, with a
+  daemon connected. Record each duration.
 - Rehearse the guards too: each one must refuse for real at least once.
 - An independent reviewer reads every script in full, checks each abort path
   against the script's exit codes, compares the hash list with the runbook,
@@ -125,19 +125,36 @@ report() {
 
 ## Backup and the second copy of the secret
 
-- Nightly: pause the server for under a second, take a copy-on-write clone or
-  filesystem snapshot of the data folder, and resume. Then stream the clone
-  off the machine compressed, verify it (a full decompress and the entry
-  count), upload it, and write its manifest last; a backup without a manifest
-  is not a backup. Prune to the kept count only after the new backup is
+- Choose a consistent backup method for the storage the target uses, measure
+  the pause it causes, and record it. For example:
+  - embedded database and local files on a filesystem with copy-on-write
+    clones or snapshots: pause the server for under a second, clone or
+    snapshot the data folder, resume, and back up the clone;
+  - embedded storage without that capability: stop the server for the
+    measured copy time, or copy in block passes and end with a short freeze,
+    as in the move;
+  - external Postgres and object storage: the database's own consistent dump
+    or point-in-time backup, and a copy or version set of the object store
+    taken in the same window, so database rows and files match.
+- Whatever the method: the backup leaves the target's machine, is verified (a
+  full read of the archive and its entry count, or the database tool's own
+  check), and gets its manifest written last; a backup without a manifest is
+  not a backup. Prune to the kept count only after the new backup is
   verified. Write each run's result where the watch reads it.
 - A freeze helper that checks the server's command line refuses after a
   runtime upgrade. Let the night fail loudly rather than copy an unfrozen
   folder, then update the expected command line.
-- Restore test on another machine: download, check the hash against the
-  manifest, extract into an empty folder, build the manifest's commit, start
-  on a loopback port with the second copy of the secret, list sessions and
-  decrypt their messages, then remove everything it made. A control run with
-  a wrong secret must fail at the read, which proves that the copy matters.
+- Restore test on another machine, whatever the backup method. Restore the
+  server: download, check the hash against the manifest, restore into an empty
+  folder or database, build the manifest's commit, and start on a loopback
+  port with the second copy of the server secret. Then read with an existing
+  authorized client: a client already signed in to the account, pointed at
+  that port for one read-only call (for example `HAPPYHERD_SERVER_URL` with
+  its own HappyHerd home), lists sessions and decrypts their messages. Check
+  that the client's stored settings are unchanged afterwards, then remove
+  everything the test made. The backup and the server secret hold no client
+  key; without such a client, use the account's separately kept secret key.
+  A control run with a wrong server secret must fail at the read, which proves
+  that the copy matters.
 - Restoring a backup under live clients is a rollback to an older copy:
   follow the rollback order.

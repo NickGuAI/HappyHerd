@@ -51,14 +51,20 @@ migration report.
    shows the same session IDs as its baseline saved before the freeze. The
    target's `websocket_connections_total` gauge (metrics port, default 9090)
    counts those machines and sessions. One message to a live session gets its
-   reply, and one attachment opens.
+   reply, and one attachment opens. Each app and the web app shows no message
+   from the pause still pending or marked failed; any that is gets retried and
+   then appears once in its session.
 8. **Undo kept.** The source is stopped, not removed: its data and secret are
    intact until the coordinator ends the watch. Deleting them is a separate
    owner decision.
 9. **Recoverable.** Before the source's data goes, a nightly backup of the
-   target is stored off the target, and a restore test on another machine
-   serves the backup and decrypts real sessions using only the backup and a
-   second copy of the secret (the restore test's log).
+   target is stored off the target. A restore test on another machine
+   restores the server from only that backup and a second copy of the server
+   secret; an existing authorized client then lists real sessions on it and
+   decrypts their messages (the restore test's log). The backup and the server
+   secret hold no client key: message content is encrypted with keys from each
+   account's own credentials, so the read needs a client already signed in to
+   that account or the account's separately kept secret key.
 
 ## Resources and boundaries
 
@@ -186,10 +192,17 @@ on purpose and say so.
 
 ### 6. Accept, then retire the source
 
-- Clients reconnect within about one TTL plus their retry backoff. Daemons and
-  sessions retry without limit; a message written during the pause stays in
-  its sender's outbox and arrives once, because the server deduplicates by
-  its local ID.
+- Reconnection and delivery are separate. Daemons, sessions and apps
+  reconnect by themselves within about one TTL plus their retry backoff.
+  Messages written during the pause are less certain:
+  - a CLI session keeps each unsent message in its in-memory outbox and
+    retries until the server accepts it, so it arrives once (the server
+    deduplicates a retried message by its local ID), unless the session
+    process exits first;
+  - the apps' outbox is also in memory, so a message is lost if the app
+    restarts or the web tab reloads; and
+  - on a phone, a normal message sent with the app in the background is
+    marked failed after about 30 seconds and waits for a manual retry.
 - Run criterion 7. Only then retire the source: remove its deployment or
   disable its service, and keep its data and secret.
 - Before anything of the source is deleted, meet criterion 9 and store the
@@ -201,23 +214,29 @@ After the switch, fix forward on the target by default; roll back only to
 protect data. A HappyHerd daemon adopts the server's daemon-state version only
 when it is higher. A daemon that ran on the newer server and then meets an
 older copy loops on version mismatches and can hang in its own shutdown. Open
-sockets also ignore DNS. So every rollback after a client connected to the
-target runs in this order:
+sockets also ignore DNS, and the apps and the web app write to the server
+directly, without any daemon. So every rollback after a client connected to
+the target runs in this order:
 
 1. While the target still serves, stop the sessions that ran on it
    (`happyherd daemon stop-session <id>`), then each daemon
    (`happyherd daemon stop`).
-2. Undo the step: DNS back to the source's route, and resume or restart the
+2. Fence the target: stop its server, or make its route refuse every API
+   request. Verify the fence before going on: a request on the target's local
+   port and one through its route both fail. Leave its data folder untouched.
+3. Undo the step: DNS back to the source's route, and resume or restart the
    source.
-3. Wait until every daemon host resolves `<public-host>` to the source and the
-   source answers `/health` with 200. Only then restart or revert anything on
-   the target: a target restart inside the TTL sends reconnecting clients back
-   to it.
-4. Start each daemon fresh, so it registers again, then resume the stopped
-   sessions.
+4. Wait until every daemon host resolves `<public-host>` to the source and the
+   source answers `/health` with 200. Keep the target fenced until then; a
+   target that serves again inside the TTL takes back the clients that
+   reconnect to it.
+5. Start each daemon fresh, so it registers again, then resume the stopped
+   sessions. The apps and the web app reconnect by themselves; then check
+   them for pending or failed messages, as in criterion 7.
 
-Writes made on the target after the switch are not on the source. A rollback
-after clients wrote there loses them unless they are merged back.
+Writes made on the target after the switch are not on the source. They stay in
+the target's fenced data folder until the owner decides to merge them back
+(phase 4's tool, with the roles reversed) or to discard them.
 
 ## Degraded cases
 
@@ -235,7 +254,9 @@ after clients wrote there loses them unless they are merged back.
 - **The data is in an external Postgres and object store** instead of the
   data folder: replace phases 2 and 3 with the database's own replication, or
   a dump and restore under the freeze, and copy or re-point the object store.
-  Every other phase stays.
+  Every other phase stays, and the backup behind criterion 9 must cover the
+  database and the object store (runbook reference, § Backup and the second
+  copy of the secret).
 - **A tool fails or is missing during the pause:** stop at that step, run its
   undo, and give the coordinator the raw error.
 - **The coordinator is unreachable during the pause:** the gate defaults in
@@ -283,7 +304,7 @@ Write pause: 8 min 40 s (04:02:30–04:11:10 UTC).
 | 5 Activate and API read | 3 machines; 3 sampled sessions decrypt | 04:09 | logs/step5.log |
 | 6 Public address | PUBLIC_URL and serverUrl = https://<public-host> | 04:10 | logs/step6.log |
 | 7 DNS switch | CNAME to <target-route>, TTL 60; /health 200, certificate valid | 04:11:10 | logs/step7.log |
-| 8 Acceptance | 2 of 2 daemons online; 42 of 42 sessions, same IDs; reply received; attachment opens | 04:12–04:14 | logs/step8.txt |
+| 8 Acceptance | 2 of 2 daemons online; 42 of 42 sessions, same IDs; reply received; attachment opens; 1 failed app message retried, appears once | 04:12–04:14 | logs/step8.txt |
 | 9 Source retired | deployment removed; data kept (8.4 GB) | 04:15 | logs/step9.log |
 
 Secret: unchanged (hashes equal, never printed); second copy at <owner-only path on another machine>.

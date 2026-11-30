@@ -66,11 +66,12 @@ taken (the fork) while the source also moved on. The tool:
   the target's diverged folder, which it only reads; the diverged folder
   itself stays byte-identical as the undo;
 - refuses before any change when: the schemas or applied migrations differ;
-  a table is unknown to the tool; either copy holds rows dated between the
-  fork and the target's first start, which means the copies do not share the
-  fork; the pre-fork message and
-  usage ID sets differ (count plus a hash over the IDs); a server holds either
-  folder open; or the base is a served folder;
+  a table is unknown to the tool; the target's diverged copy holds rows
+  dated between the fork and the target's first start, which it cannot have
+  written, so the fork time is wrong (the source's writes after the fork are
+  normal and pass); the pre-fork message and usage ID sets differ (count
+  plus a hash over the IDs); a server holds either folder open; or the base
+  is a served folder;
 - inserts rows created on one side after key and foreign-key checks; takes
   the changed side for a row changed on one side only; keeps the base for
   presence-only columns such as `active` and `lastActiveAt`; and calls every
