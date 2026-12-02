@@ -110,7 +110,7 @@ function isPlainTextWithoutShebang(filePath) {
  */
 function findNpmGlobalCliPath() {
     try {
-        const globalRoot = execSync('npm root -g', { encoding: 'utf8' }).trim();
+        const globalRoot = execSync('npm root -g', { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
         const pkgDir = path.join(globalRoot, '@anthropic-ai', 'claude-code');
         return resolveClaudeEntrypoint(pkgDir);
     } catch (e) {
@@ -275,7 +275,7 @@ function findBunGlobalCliPath() {
     // First check if bun command exists (cross-platform)
     try {
         const bunCheckCommand = process.platform === 'win32' ? 'where bun' : 'which bun';
-        execSync(bunCheckCommand, { encoding: 'utf8' });
+        execSync(bunCheckCommand, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
     } catch (e) {
         return null; // bun not installed
     }
