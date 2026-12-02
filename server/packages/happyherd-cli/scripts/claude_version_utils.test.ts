@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -17,6 +18,39 @@ import {
 } from '../scripts/claude_version_utils.cjs';
 
 describe('Claude Version Utils - Cross-Platform Detection', () => {
+
+  describe('optional package manager probes', () => {
+    let emptyPath: string;
+
+    beforeEach(() => {
+      emptyPath = fs.mkdtempSync(path.join(os.tmpdir(), 'happyherd-empty-path-'));
+    });
+
+    afterEach(() => {
+      fs.rmSync(emptyPath, { recursive: true, force: true });
+    });
+
+    it.each(['findNpmGlobalCliPath', 'findBunGlobalCliPath'])(
+      '%s returns null without stderr when package managers are absent from PATH',
+      (probe) => {
+        const helper = new URL('./claude_version_utils.cjs', import.meta.url);
+        const result = spawnSync(process.execPath, ['-e', `
+          const { fileURLToPath } = require('node:url');
+          const utils = require(fileURLToPath(${JSON.stringify(helper.href)}));
+          process.stdout.write(JSON.stringify(utils[${JSON.stringify(probe)}]()));
+        `], {
+          cwd: emptyPath,
+          env: { ...process.env, PATH: emptyPath },
+          encoding: 'utf8',
+        });
+
+        expect(result.error).toBeUndefined();
+        expect(result.status).toBe(0);
+        expect(result.stdout).toBe('null');
+        expect(result.stderr).toBe('');
+      },
+    );
+  });
 
   describe('resolveClaudeEntrypoint', () => {
     let packageDir: string;
