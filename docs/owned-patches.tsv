@@ -941,3 +941,6 @@ ISSUE_511_ROOT_BANNER	code-ready	fix(server): identify the server to apps when i
 ISSUE_511_CHANGELOG_BASELINES	code-ready	test(changelog): refresh server banner baselines	docs/acceptance/issue-287/golden/production-changelog-latest-entries-light-390.png
 ISSUE_511_ROOT_BANNER_VARY	code-ready	fix(server): vary the root banner by Accept	server/packages/happyherd-server/sources/app/api/utils/enableRootBanner.spec.ts
 ISSUE_515_QUIET_CLAUDE_PROBES	code-ready	fix(cli): silence optional Claude discovery probes	server/packages/happyherd-cli/scripts/claude_version_utils.test.ts
+ISSUE_517_DOCS_COMMENT_ANCHORS	code-ready	docs(google-workspace): keep Docs comment threads on their text	server/packages/happyherd-cli/skills/happyherd-google-workspace/SKILL.md
+ISSUE_517_DOCS_SHARED_ANCHOR	code-ready	docs(google-workspace): describe the limited shared-anchor route	server/packages/happyherd-cli/skills/happyherd-google-workspace/SKILL.md
+ISSUE_517_DOCS_HTML_LINK	code-ready	docs(google-workspace): say the HTML export links one shared-anchor thread	server/packages/happyherd-cli/skills/happyherd-google-workspace/SKILL.md
