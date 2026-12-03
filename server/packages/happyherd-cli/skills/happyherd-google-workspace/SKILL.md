@@ -61,10 +61,11 @@ than count on a repair.
 - A Drive `comments.update` that sets a thread's `anchor` to another live
   thread's anchor ID places it on that thread's text in API reads and DOCX
   exports, sharing that place. It is lost again when that thread, or all of its
-  text, is deleted. The HTML export shows only one of the two threads, and what
-  the Docs editor shows is not verified. Use it only when the User asks to
-  re-anchor a thread, and say what it depends on. Otherwise never send
-  `anchor`: it overwrites the thread's anchor ID.
+  text, is deleted. The HTML export links only one of the two threads to the
+  shared text; both comment bodies can still appear. What the Docs editor shows
+  is not verified. Use it only when the User asks to re-anchor a thread, and say
+  what it depends on. Otherwise never send `anchor`: it overwrites the thread's
+  anchor ID.
 - `gog docs comments add` and `gog drive comments create` go through Drive, and
   Docs never pins those comments to text; a quoted one shows "Original content
   deleted". A pinned comment needs the Docs API `insertComment` request
