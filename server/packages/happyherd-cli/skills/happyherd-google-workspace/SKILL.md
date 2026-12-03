@@ -45,5 +45,33 @@ deleting or overwriting.
 | Update a sheet range | `gog sheets update SHEET_ID 'Sheet1!A2' --values-json '[["done"]]' --no-input` |
 | Upload a file | `gog drive upload ./report.pdf --json --no-input` |
 
+### Docs that have comments
+
+A comment thread, open or resolved, stays on its text only while at least one
+character it is anchored to remains. Replacing, retyping or moving that text,
+or rewriting the whole Doc or tab (`gog docs write --replace`), detaches the
+thread. Docs has no request that puts it back, so keep the anchored text rather
+than count on a repair.
+
+- Before the edit, read the anchors; each tab's `documentTab.commentAnchors`
+  holds the anchored ranges. Change only text outside them, or add beside them.
+  `gog api call docs v1 docs.documents.get --params '{"documentId":"DOC_ID","includeTabsContent":true,"suggestionsViewMode":"SUGGESTIONS_INLINE","commentsViewMode":"COMMENTS_VIEW_MODE_INCLUDED"}' --json --no-input`
+- After the edit, read again and tell the User about every anchor that is gone.
+  Never present retyped text or a new comment as the original.
+- A Drive `comments.update` that sets a thread's `anchor` to another live
+  thread's anchor ID places it on that thread's text in API reads and DOCX
+  exports, sharing that place. It is lost again when that thread, or all of its
+  text, is deleted. The HTML export links only one of the two threads to the
+  shared text; both comment bodies can still appear. What the Docs editor shows
+  is not verified. Use it only when the User asks to re-anchor a thread, and say
+  what it depends on. Otherwise never send `anchor`: it overwrites the thread's
+  anchor ID.
+- `gog docs comments add` and `gog drive comments create` go through Drive, and
+  Docs never pins those comments to text; a quoted one shows "Original content
+  deleted". A pinned comment needs the Docs API `insertComment` request
+  ([Google's guide](https://developers.google.com/workspace/docs/api/how-tos/suggestions)).
+  A pinned copy of an existing thread is a new thread: make one only when the
+  User asks, and mark it as a copy.
+
 `gog COMMAND --help` lists every option. Never print stored tokens or the OAuth
 client file.
