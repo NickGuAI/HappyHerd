@@ -12,7 +12,9 @@ const BootstrapSchema = z.object({
   automationId: z.string().uuid(),
   runId: z.string().uuid(),
   kind: HappyHerdAutomationKindSchema,
-  instruction: z.string().trim().min(1).max(100_000),
+  // A resumed run keeps its native conversation and receives a continuation
+  // through the normal session queue instead of replaying its instruction.
+  instruction: z.string().trim().min(1).max(100_000).nullable(),
 }).strict();
 
 export type HappyHerdAutomationBootstrap = z.infer<typeof BootstrapSchema>;

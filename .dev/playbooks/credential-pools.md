@@ -24,8 +24,12 @@ to a different account. When all accounts were limited, the daemon saves the wai
 and sends one `continue` when an account becomes usable, including after a reset
 or daemon restart. Recovery to another account posts the switch event first. A
 failed recovery is tried again after one minute; a pool with no accounts ends
-the wait. A one-shot automation run is stopped without a saved wait; its schedule
-owns the next run. A persistent session receiving heartbeats waits normally.
+the wait. A one-shot automation run survives a successful account switch with the same run
+identity. Its resume bootstrap queues no original instruction; the normal
+continuation closes its input queue, and its provider records the outcome and
+exits. Rotation defers exit reconciliation until the handoff ends. With no usable
+account or a failed resume, the one-shot provider is stopped without a saved
+wait; its schedule owns the next run. A persistent session receiving heartbeats waits normally.
 It does not replay prior messages, poll quota, or own heartbeat scheduling. An accepted
 limit notice means only that the daemon owns the incident; final switched,
 exhausted, unchanged, or failed outcomes are separate evidence.

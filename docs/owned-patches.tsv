@@ -944,3 +944,4 @@ ISSUE_515_QUIET_CLAUDE_PROBES	code-ready	fix(cli): silence optional Claude disco
 ISSUE_517_DOCS_COMMENT_ANCHORS	code-ready	docs(google-workspace): keep Docs comment threads on their text	server/packages/happyherd-cli/skills/happyherd-google-workspace/SKILL.md
 ISSUE_517_DOCS_SHARED_ANCHOR	code-ready	docs(google-workspace): describe the limited shared-anchor route	server/packages/happyherd-cli/skills/happyherd-google-workspace/SKILL.md
 ISSUE_517_DOCS_HTML_LINK	code-ready	docs(google-workspace): say the HTML export links one shared-anchor thread	server/packages/happyherd-cli/skills/happyherd-google-workspace/SKILL.md
+ISSUE_519_AUTOMATION_ROTATION	code-ready	fix(automations): preserve one-shot runs through account rotation	server/packages/happyherd-cli/src/daemon/run.resume.test.ts

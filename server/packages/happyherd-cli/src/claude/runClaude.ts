@@ -909,6 +909,7 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
         // Claim every file attachment that arrived strictly before this text.
         // New file events from this point on belong to the next user message.
         const attachmentsForThisMessage = await session.drainAttachmentsForUserMessage(queueMessageId);
+        if (automationBootstrap?.instruction === null && messageQueue.isClosed()) return;
 
         // Resolve a provider-native permission mode from message metadata.
         let messagePermissionMode: PermissionMode | undefined = currentPermissionMode;
@@ -1034,6 +1035,7 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
                 attachmentsForThisMessage,
                 queueMessageId,
             );
+            if (automationBootstrap?.instruction === null) messageQueue.close();
             logger.debug(`[HEARTBEAT] Queued isolated Claude occurrence ${heartbeat.occurrenceId}`);
             return;
         }
@@ -1044,6 +1046,7 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
         if (specialCommand.type === 'compact') {
             logger.debug('[start] Detected /compact command');
             messageQueue.pushIsolateAndClear(specialCommand.originalMessage || message.content.text, currentEnhancedMode(), attachmentsForThisMessage, queueMessageId);
+            if (automationBootstrap?.instruction === null) messageQueue.close();
             logger.debugLargeJson('[start] /compact command pushed to queue:', message);
             return;
         }
@@ -1051,6 +1054,7 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
         if (specialCommand.type === 'clear') {
             logger.debug('[start] Detected /clear command');
             messageQueue.pushIsolateAndClear(specialCommand.originalMessage || message.content.text, currentEnhancedMode(), attachmentsForThisMessage, queueMessageId);
+            if (automationBootstrap?.instruction === null) messageQueue.close();
             logger.debugLargeJson('[start] /clear command pushed to queue:', message);
             return;
         }
@@ -1099,10 +1103,11 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
 
         // Push with resolved permission mode, model, system prompts, and tools
         messageQueue.push(message.content.text, currentEnhancedMode(), attachmentsForThisMessage, queueMessageId);
+        if (automationBootstrap?.instruction === null) messageQueue.close();
         logger.debugLargeJson('User message pushed to queue:', message)
     });
 
-    if (automationBootstrap) {
+    if (automationBootstrap && automationBootstrap.instruction !== null) {
         messageQueue.push(
             automationBootstrap.instruction,
             currentEnhancedMode(happyHerdContextPrompt),
