@@ -1189,6 +1189,9 @@ export async function startDaemon(): Promise<void> {
 
     async function finalizeExitedAutomationSession(session: AutomationTrackedSession): Promise<void> {
       if (!automations || !session.automationId || !session.automationRunId) return;
+      // Rotation stops one provider to replace it in the same run. Both exit
+      // callbacks and periodic reconciliation must wait for that handoff.
+      if (session.happySessionId && activeRotationResumes.has(session.happySessionId)) return;
       if (!session.happySessionId) {
         await automations.confirmRunDidNotStart({
           automationId: session.automationId,
@@ -1197,6 +1200,9 @@ export async function startDaemon(): Promise<void> {
         });
         return;
       }
+      if ([...pidToTrackedSession.values()].some((candidate) => (
+        candidate.happySessionId === session.happySessionId && !hasProviderProcessExited(candidate.pid)
+      ))) return;
       const run = (await automations.listActiveRuns()).find((candidate) => (
         candidate.automationId === session.automationId
         && candidate.id === session.automationRunId
@@ -1554,20 +1560,38 @@ export async function startDaemon(): Promise<void> {
             return { type: 'error', errorMessage: `Session ${resolvedSessionId} was archived while waiting for an account.` };
           }
         }
+        const automationRun = metadata.startedFromDaemon && metadata.automationId && metadata.automationRunId
+          ? (await automations?.listActiveRuns())?.find((run) => (
+            run.status === 'started' && run.sessionId === resolvedSessionId
+            && run.automationId === metadata.automationId && run.id === metadata.automationRunId
+          ))
+          : undefined;
+        const automationBootstrap = automationRun
+          ? await prepareAutomationBootstrap({
+            schemaVersion: 1,
+            automationId: automationRun.automationId,
+            runId: automationRun.id,
+            kind: metadata.automationKind!,
+            // Continue through the ordinary encrypted message path; never
+            // enqueue the original scheduled instruction a second time.
+            instruction: null,
+          })
+          : null;
         if (cancelledResumes.has(happySessionId)) {
           return { type: 'error', errorMessage: `Resume of session ${happySessionId} was cancelled by a stop request.` };
         }
         const lateConflict = resumeConflict(resolvedSessionId, savedOwner);
         if (lateConflict) return lateConflict;
-
         const resumed = await spawnTrackedHappyHerdProcess({
           args: launch.args,
           cwd: launch.cwd,
+          automation: automationRun ? { id: automationRun.automationId, runId: automationRun.id } : undefined,
           reconnect: { happySessionId: resolvedSessionId, happyherdSessionMetadataFromLocalWebhook: metadata, encryption: tracked.encryption },
           env: buildSessionChildEnvironment(ambientEnvironment, {
             ...contextEnvironment(resumedContextBundle),
             ...agentRuntimeEnvironment,
             ...credentialResolution.env,
+            ...(automationBootstrap ? automationBootstrapEnvironment(automationBootstrap) : {}),
             ...(codexHome ? { CODEX_HOME: codexHome } : {}),
             ...(grokHome ? { GROK_HOME: grokHome } : {}),
             ...machineSessionSettingsEnvironment(providerResumeSettings ?? grokResumeSettings),
@@ -1934,22 +1958,23 @@ export async function startDaemon(): Promise<void> {
           provider: notice.provider,
           account: notice.account,
         };
+        const stopProvider = async (sessionId: string): Promise<void> => {
+          const live = [...pidToTrackedSession.values()].find((candidate) => (
+            candidate.happySessionId === sessionId && !hasProviderProcessExited(candidate.pid)
+          ));
+          if (!live) return;
+          if (!stopSession(sessionId, true)) throw new Error(`Could not stop limited provider for ${sessionId}`);
+          const deadline = Date.now() + 15_000;
+          while (!hasProviderProcessExited(live.pid)) {
+            if (Date.now() >= deadline) throw new Error(`Timed out stopping limited provider for ${sessionId}`);
+            await new Promise((resolve) => setTimeout(resolve, 100));
+          }
+          await onChildExited(live.pid);
+        };
         let result: Awaited<ReturnType<typeof rotateProviderSessionAfterLimit>>;
         try {
           result = await rotateProviderSessionAfterLimit(managedNotice, {
-            stopProvider: async (sessionId) => {
-              const live = [...pidToTrackedSession.values()].find((candidate) => (
-                candidate.happySessionId === sessionId && !hasProviderProcessExited(candidate.pid)
-              ));
-              if (!live) return;
-              if (!stopSession(sessionId, true)) throw new Error(`Could not stop limited provider for ${sessionId}`);
-              const deadline = Date.now() + 15_000;
-              while (!hasProviderProcessExited(live.pid)) {
-                if (Date.now() >= deadline) throw new Error(`Timed out stopping limited provider for ${sessionId}`);
-                await new Promise((resolve) => setTimeout(resolve, 100));
-              }
-              await onChildExited(live.pid);
-            },
+            stopProvider,
             resumeProvider: async (sessionId) => {
               if (rotationResume.cancelWait) throw new Error(`Rotation was cancelled for ${sessionId}`);
               const result = await resumeSession(sessionId, {
@@ -1973,13 +1998,20 @@ export async function startDaemon(): Promise<void> {
               return providerAccount;
             },
             onAccountSwitched: async ({ sessionId, provider, fromAccount, toAccount }) => {
+              const tracked = findTrackedSessionById(sessionId);
+              const oneShotPid = tracked && trackedSessionWithAutomationProvenance(tracked).automationRunId
+                ? tracked.pid : undefined;
               await postProviderAccountSwitched(sessionId, provider, fromAccount, toAccount, rotationIncidentId);
               const receipt = await sendLocalMessage({
                 sessionId,
                 messageId: `${rotationIncidentId}-continue`,
                 text: 'continue',
-              }, () => !rotationResume.cancelWait);
+              }, () => !rotationResume.cancelWait
+                && (oneShotPid === undefined || !hasProviderProcessExited(oneShotPid)));
               if (!receipt.success) {
+                if (oneShotPid !== undefined && !hasProviderProcessExited(oneShotPid)) {
+                  throw new Error(`Could not continue one-shot provider: ${receipt.error}`);
+                }
                 logger.warn(`[CREDENTIAL POOL] Failed to deliver continuation for ${sessionId}: ${receipt.error}`);
               }
             },
@@ -2003,6 +2035,12 @@ export async function startDaemon(): Promise<void> {
           });
         } catch (error) {
           accountWaits.cancel(notice.sessionId);
+          const tracked = findTrackedSessionById(notice.sessionId);
+          if (tracked && trackedSessionWithAutomationProvenance(tracked).automationRunId) {
+            // A failed native restoration or registration can leave its host
+            // alive. End that one-shot provider before recording failed history.
+            await stopProvider(notice.sessionId);
+          }
           logger.warn(`[CREDENTIAL POOL] Failed to rotate ${notice.provider} account for ${notice.sessionId}`, error);
           await postQuotaOnce();
           return;
@@ -2013,10 +2051,15 @@ export async function startDaemon(): Promise<void> {
         }
       })().catch((error) => {
         logger.warn(`[CREDENTIAL POOL] Failed to persist ${notice.provider} quota exhaustion for ${notice.sessionId}`, error);
-      }).finally(() => {
+      }).finally(async () => {
         providerLimitRotations.delete(key);
         if (activeRotationResumes.get(notice.sessionId) === rotationResume) {
           activeRotationResumes.delete(notice.sessionId);
+          try {
+            await reconcileAutomationRuns();
+          } catch (error) {
+            logger.warn('[AUTOMATIONS] Failed to reconcile after account rotation', error);
+          }
         }
       });
       providerLimitRotations.set(key, handling);

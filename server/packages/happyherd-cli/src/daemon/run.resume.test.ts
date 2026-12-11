@@ -23,6 +23,7 @@ import type { SessionTransportRecovery } from './sessionTransport';
 import { superSessionMetadataForReconnect } from '@/utils/createSessionMetadata';
 
 const mocks = vi.hoisted(() => ({
+  automationService: undefined as import('@/automations/service').HappyHerdAutomationService | undefined,
   authoritativeActive: false,
   backfillReconnectableSessionForMachine: vi.fn(),
   controlHandlers: undefined as unknown,
@@ -261,6 +262,7 @@ vi.mock('@/resume/localHappyHerdAgentAuth', () => ({
 }));
 
 vi.mock('@/agentContext/commanderContext', () => ({
+  agentContextRoot: () => configuration.happyHomeDir,
   listCommanders: mocks.listCommanders,
   contextEnvironment: vi.fn(() => ({})),
   prepareCommanderContext: vi.fn(async () => ({
@@ -275,7 +277,10 @@ vi.mock('@/agentContext/commanderContext', () => ({
 
 vi.mock('@/automations/service', () => ({
   HappyHerdAutomationService: class {
-    constructor(_machine: unknown, _spawn: unknown, heartbeat: typeof mocks.heartbeatDependencies) { mocks.heartbeatDependencies = heartbeat; }
+    constructor(_machine: unknown, _spawn: unknown, heartbeat: typeof mocks.heartbeatDependencies) {
+      mocks.heartbeatDependencies = heartbeat;
+      if (mocks.automationService) return mocks.automationService as unknown as this;
+    }
     start = vi.fn(async () => undefined);
     stop = vi.fn(async () => undefined);
     listActiveRuns = vi.fn(async () => []);
@@ -417,6 +422,7 @@ describe('daemon session continuity', () => {
     vi.clearAllMocks();
     daemonRun = undefined;
     mocks.controlHandlers = undefined;
+    mocks.automationService = undefined;
     mocks.credentialOptions = undefined;
     mocks.heartbeatDependencies = undefined;
     mocks.rpcHandlers = undefined;
@@ -989,6 +995,161 @@ describe('daemon session continuity', () => {
     await mocks.rotateProviderSessionAfterLimit.mock.results[0].value;
     expect(mocks.postSessionTask).not.toHaveBeenCalled();
     expect(mocks.spawnHappyHerdCLI).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['claude', 'completed'], ['codex', 'completed'], ['claude', 'early-completed'],
+    ['claude', 'all-limited'], ['codex', 'all-limited'],
+    ['claude', 'spawn-failed'], ['claude', 'pre-webhook-exit'], ['claude', 'native-failed'],
+    ['claude', 'continuation-failed'],
+  ] as const)('keeps exact one-shot history through %s rotation: %s', async (provider, outcome) => {
+    const root = await mkdtemp(join(tmpdir(), 'daemon-one-shot-rotation-'));
+    temporaryDirectories.push(root);
+    const original = {
+      happyHomeDir: configuration.happyHomeDir,
+      credentialPoolFile: configuration.credentialPoolFile,
+      credentialPoolDir: configuration.credentialPoolDir,
+    };
+    const paths = { stateFile: join(root, 'pool.json'), accountsDir: join(root, 'accounts') };
+    Object.defineProperties(configuration, {
+      happyHomeDir: { value: root, configurable: true },
+      credentialPoolFile: { value: paths.stateFile, configurable: true },
+      credentialPoolDir: { value: paths.accountsDir, configurable: true },
+    });
+    try {
+      const { HappyHerdAutomationService } = await vi.importActual<typeof import('@/automations/service')>('@/automations/service');
+      const { HappyHerdAutomationStore } = await vi.importActual<typeof import('@/automations/store')>('@/automations/store');
+      const store = new HappyHerdAutomationStore();
+      const automation = await store.create('machine-1', {
+        name: 'Rotation test', kind: 'scheduled', rail: provider, instruction: 'Original task, exactly once.',
+        schedule: '0 0 1 1 *', timezone: 'UTC', workspace: root, commanderId: null, status: 'paused', maxRetries: 0,
+      });
+      const service = new HappyHerdAutomationService('machine-1', vi.fn());
+      mocks.automationService = service;
+      const termination = vi.spyOn(service, 'confirmRunTermination');
+      const pool = await vi.importActual<typeof import('@/credentialPool/store')>('@/credentialPool/store');
+      const rotation = await vi.importActual<typeof import('@/credentialPool/rotation')>('@/credentialPool/rotation');
+      const account = await pool.upsertCredentialAccount({
+        provider, name: 'one', credential: provider === 'claude'
+          ? { type: 'oauth-token', token: 'fixture-one' } : { type: 'auth-file', path: join(root, 'one.json') },
+      }, { paths, now: 1 });
+      const other = outcome === 'all-limited' ? undefined : await pool.upsertCredentialAccount({
+        provider, name: 'two', credential: provider === 'claude'
+          ? { type: 'oauth-token', token: 'fixture-two' } : { type: 'auth-file', path: join(root, 'two.json') },
+      }, { paths, now: 2 });
+      mocks.rotateProviderSessionAfterLimit.mockImplementation(rotation.rotateProviderSessionAfterLimit);
+      vi.spyOn(process, 'kill').mockImplementation(((pid: number) => {
+        mocks.exitedPids.add(Math.abs(pid));
+        return true;
+      }) as typeof process.kill);
+      const { sessionId, metadata, encryption, control } = await localMessagingFixture('machine-1', provider);
+      const runId = crypto.randomUUID();
+      await store.appendRun({
+        id: runId, automationId: automation.id, source: 'schedule', scheduledFor: new Date().toISOString(),
+        startedAt: new Date().toISOString(), finishedAt: null, status: 'started', attempt: 1, sessionId, message: null,
+      });
+      let serverMetadata: Metadata = {
+        ...metadata, hostPid: 7331, startedFromDaemon: true,
+        automationId: automation.id, automationRunId: runId, automationKind: 'scheduled',
+        spawnSettings: resolveEffectiveSessionSettings(initialMachineMetadata, 'machine-1', {
+          provider, permission: provider === 'claude' ? 'bypassPermissions' : 'yolo',
+        }),
+        providerAccount: 'one', providerAccountId: account.id, providerAccountCredentialVersion: account.credentialVersion,
+      };
+      vi.spyOn(axios, 'get').mockImplementation(async () => ({ data: { sessions: [{
+        id: sessionId, metadata: encodeBase64(encrypt(encryption.encryptionKey, encryption.encryptionVariant, serverMetadata)),
+      }] } }));
+      await control.onHappyHerdSessionWebhook(sessionId, serverMetadata, encryption);
+      let exitHandler!: (code: number, signal: string | null) => void;
+      mocks.spawnHappyHerdCLI.mockImplementation(() => {
+        if (outcome === 'spawn-failed') throw new Error('Fixture spawn failure');
+        return { pid: 4321, kill: vi.fn(), on: vi.fn((event: string, handler: typeof exitHandler) => {
+          if (event === 'exit') exitHandler = handler;
+        }) };
+      });
+      const notice = { sessionId, provider, account: 'one', accountId: account.id,
+        credentialVersion: account.credentialVersion, sourcePid: 7331, limitedUntil: Date.now() + 60_000 };
+      expect(control.onProviderLimited(notice)).toBe(true);
+      expect(control.onProviderLimited(notice)).toBe(true);
+      if (outcome !== 'all-limited' && outcome !== 'spawn-failed') {
+        await vi.waitFor(() => expect(mocks.spawnHappyHerdCLI).toHaveBeenCalledOnce());
+        expect(termination).not.toHaveBeenCalled();
+        expect((await service.history(automation.id)).runs[0]).toMatchObject({ id: runId, status: 'started', finishedAt: null });
+        const [args, options] = mocks.spawnHappyHerdCLI.mock.calls[0];
+        expect(args).toContain(metadata.claudeSessionId ?? metadata.codexThreadId);
+        expect(options.env).toMatchObject({
+          HAPPYHERD_RECONNECT_SESSION_ID: sessionId, HAPPYHERD_AUTOMATION_ID: automation.id,
+          HAPPYHERD_AUTOMATION_RUN_ID: runId, HAPPYHERD_AUTOMATION_KIND: 'scheduled',
+        });
+        expect(JSON.parse(await readFile(options.env.HAPPYHERD_AUTOMATION_BOOTSTRAP_PATH, 'utf8')))
+          .toMatchObject({ automationId: automation.id, runId, instruction: null });
+        if (outcome === 'pre-webhook-exit') {
+          mocks.exitedPids.add(4321);
+          exitHandler(1, null);
+        } else {
+          serverMetadata = { ...serverMetadata, hostPid: 4321, providerAccount: 'two', providerAccountId: other!.id,
+            providerAccountCredentialVersion: other!.credentialVersion };
+          await control.onHappyHerdSessionWebhook(sessionId, serverMetadata, encryption);
+          expect(mocks.postSessionTask).not.toHaveBeenCalled();
+          const completeAndExit = () => {
+            serverMetadata = { ...serverMetadata, automationProviderOutcome: {
+              schemaVersion: 1, automationId: automation.id, runId, status: 'completed',
+              finishedAt: new Date().toISOString(), message: null,
+            } };
+            mocks.exitedPids.add(4321);
+            exitHandler(0, null);
+          };
+          if (outcome === 'continuation-failed') mocks.postSessionTask.mockRejectedValueOnce(new Error('Fixture message delivery failed'));
+          if (outcome === 'early-completed') mocks.postSessionTask.mockImplementationOnce(async () => {
+            completeAndExit();
+            return { seq: 9 };
+          });
+          await control.onHappyHerdSessionWebhook(sessionId, serverMetadata, encryption,
+            metadata.claudeSessionId ?? metadata.codexThreadId, outcome === 'native-failed');
+          if (outcome === 'completed' || outcome === 'early-completed') {
+            await vi.waitFor(() => expect(mocks.postSessionTask).toHaveBeenCalledOnce());
+            expect(mocks.postSessionTask).toHaveBeenCalledWith(expect.objectContaining({ id: sessionId }),
+              { localId: expect.stringMatching(/-continue$/), text: 'continue' });
+            if (outcome === 'completed') completeAndExit();
+          }
+        }
+      }
+      const expected = outcome.endsWith('completed') ? 'completed' : 'failed';
+      await vi.waitFor(async () => expect((await service.history(automation.id)).runs[0])
+        .toMatchObject({ id: runId, automationId: automation.id, sessionId, status: expected, finishedAt: expect.any(String) }));
+      expect(await service.listActiveRuns()).toEqual([]);
+      expect(mocks.exitedPids.has(7331)).toBe(true);
+      if (outcome !== 'all-limited' && outcome !== 'spawn-failed') expect(mocks.exitedPids.has(4321)).toBe(true);
+      if (outcome === 'continuation-failed') expect(mocks.postSessionTask).toHaveBeenCalledOnce();
+      else if (expected === 'failed') expect(mocks.postSessionTask).not.toHaveBeenCalled();
+      await expect(readFile(join(root, 'provider-account-waits.json'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+      await pool.resetCredentialAccountCooldown(provider, 'one', paths, { id: account.id, credentialVersion: account.credentialVersion });
+      mocks.credentialOptions!.onCooldownReset!(provider);
+      expect(mocks.spawnHappyHerdCLI).toHaveBeenCalledTimes(outcome === 'all-limited' ? 0 : 1);
+      // Terminal history remains immutable even if an old registration is retried.
+      await expect(service.confirmRunStarted({ automationId: automation.id, runId, sessionId })).rejects.toThrow();
+      expect((await service.history(automation.id)).runs[0].status).toBe(expected);
+    } finally {
+      for (const [key, value] of Object.entries(original)) Object.defineProperty(configuration, key, { value, configurable: true });
+    }
+  });
+
+  it('does not restore one-shot identity from metadata when its run is no longer active', async () => {
+    const { sessionId, metadata, encryption, control } = await localMessagingFixture();
+    Object.assign(metadata, {
+      startedFromDaemon: true, automationId: crypto.randomUUID(),
+      automationRunId: crypto.randomUUID(), automationKind: 'scheduled',
+    });
+    const resumed = (mocks.rpcHandlers as CapturedRpcHandlers).resumeSession(sessionId);
+    await vi.waitFor(() => expect(mocks.spawnHappyHerdCLI).toHaveBeenCalledOnce());
+    const env = mocks.spawnHappyHerdCLI.mock.calls[0][1].env;
+    expect(Object.keys(env).filter((key) => key.startsWith('HAPPYHERD_AUTOMATION_'))).toEqual([]);
+    await control.onHappyHerdSessionWebhook(sessionId, {
+      ...metadata, hostPid: 4321, automationId: undefined, automationRunId: undefined,
+      automationKind: undefined, spawnSettings: codexAdvertisedDefaultSettings,
+    }, encryption);
+    await expect(resumed).resolves.toMatchObject({ type: 'success', sessionId });
+    expect(mocks.postSessionTask).not.toHaveBeenCalled();
   });
 
   it('does not retain or recover an all-limited one-shot automation session', async () => {

@@ -50,7 +50,26 @@ describe('HappyHerd automation session bootstrap', () => {
     });
   });
 
-  it('rejects a bootstrap changed after the daemon signed it', async () => {
+  it('restores a resumed run without an instruction to replay', async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), 'happyherd-bootstrap-'));
+    process.env.HAPPYHERD_HOME_DIR = root;
+    const module = await import('./sessionBootstrap');
+    const bootstrap = {
+      schemaVersion: 1 as const,
+      automationId: crypto.randomUUID(),
+      runId: crypto.randomUUID(),
+      kind: 'scheduled' as const,
+      instruction: null,
+    };
+    const reference = await module.prepareAutomationBootstrap(bootstrap);
+    Object.assign(process.env, module.automationBootstrapEnvironment(reference));
+
+    await expect(module.readAutomationBootstrapFromEnvironment()).resolves.toEqual(bootstrap);
+    process.env.HAPPYHERD_AUTOMATION_RUN_ID = crypto.randomUUID();
+    await expect(module.readAutomationBootstrapFromEnvironment()).rejects.toThrow(/run id does not match/);
+  });
+
+  it.each(['Original instruction', null])('rejects a changed bootstrap (instruction: %s)', async (instruction) => {
     root = await mkdtemp(path.join(os.tmpdir(), 'happyherd-bootstrap-'));
     process.env.HAPPYHERD_HOME_DIR = root;
     const module = await import('./sessionBootstrap');
@@ -59,11 +78,22 @@ describe('HappyHerd automation session bootstrap', () => {
       automationId: crypto.randomUUID(),
       runId: crypto.randomUUID(),
       kind: 'scheduled',
-      instruction: 'Original instruction',
+      instruction,
     });
     Object.assign(process.env, module.automationBootstrapEnvironment(reference));
     await writeFile(reference.path, '{}\n');
     await expect(module.readAutomationBootstrapFromEnvironment()).rejects.toThrow(/integrity validation/);
+  });
+
+  it.each([undefined, ''])('requires an explicit instruction or resume marker (%s)', async (instruction) => {
+    const module = await import('./sessionBootstrap');
+    await expect(module.prepareAutomationBootstrap({
+      schemaVersion: 1,
+      automationId: crypto.randomUUID(),
+      runId: crypto.randomUUID(),
+      kind: 'scheduled',
+      instruction,
+    } as never)).rejects.toThrow();
   });
 
   it('rejects a bootstrap without exact run provenance', async () => {
