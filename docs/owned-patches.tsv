@@ -946,3 +946,4 @@ ISSUE_517_DOCS_SHARED_ANCHOR	code-ready	docs(google-workspace): describe the lim
 ISSUE_517_DOCS_HTML_LINK	code-ready	docs(google-workspace): say the HTML export links one shared-anchor thread	server/packages/happyherd-cli/skills/happyherd-google-workspace/SKILL.md
 ISSUE_519_AUTOMATION_ROTATION	code-ready	fix(automations): preserve one-shot runs through account rotation	server/packages/happyherd-cli/src/daemon/run.resume.test.ts
 ISSUE_519_ROTATION_CHANGELOG_GOLDENS	code-ready	test(changelog): refresh scheduled rotation release note baselines	docs/acceptance/issue-287/golden/production-changelog-latest-entries-light-390.png
+ISSUE_519_ROTATION_PROVIDER_IDENTITY	code-ready	test(automations): verify run identity survives provider rotation	server/packages/happyherd-cli/src/daemon/run.resume.test.ts
