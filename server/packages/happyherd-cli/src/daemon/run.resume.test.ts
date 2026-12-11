@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { renameSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { configuration } from '@/configuration';
 import axios from 'axios';
@@ -328,8 +329,9 @@ type CapturedRpcHandlers = {
   requestShutdown: () => void;
   spawnSession: (options: {
     directory: string;
-    agent: 'codex';
-    effectiveSettings: typeof codexAdvertisedDefaultSettings;
+    agent: 'claude' | 'codex';
+    effectiveSettings: import('@/modules/common/registerCommonHandlers').SpawnSessionOptions['effectiveSettings'];
+    automation?: import('@/modules/common/registerCommonHandlers').SpawnSessionOptions['automation'];
     continuedFromSessionId?: string;
     isSuperSession?: boolean;
     environmentVariables?: Record<string, string>;
@@ -1020,8 +1022,9 @@ describe('daemon session continuity', () => {
       const { HappyHerdAutomationService } = await vi.importActual<typeof import('@/automations/service')>('@/automations/service');
       const { HappyHerdAutomationStore } = await vi.importActual<typeof import('@/automations/store')>('@/automations/store');
       const store = new HappyHerdAutomationStore();
+      const instruction = 'Original task, exactly once.';
       const automation = await store.create('machine-1', {
-        name: 'Rotation test', kind: 'scheduled', rail: provider, instruction: 'Original task, exactly once.',
+        name: 'Rotation test', kind: 'scheduled', rail: provider, instruction,
         schedule: '0 0 1 1 *', timezone: 'UTC', workspace: root, commanderId: null, status: 'paused', maxRetries: 0,
       });
       const service = new HappyHerdAutomationService('machine-1', vi.fn());
@@ -1059,10 +1062,56 @@ describe('daemon session continuity', () => {
       vi.spyOn(axios, 'get').mockImplementation(async () => ({ data: { sessions: [{
         id: sessionId, metadata: encodeBase64(encrypt(encryption.encryptionKey, encryption.encryptionVariant, serverMetadata)),
       }] } }));
-      await control.onHappyHerdSessionWebhook(sessionId, serverMetadata, encryption);
+      const providerObservations: Array<{
+        environment: Record<string, string>;
+        bootstrap: { automationId: string; runId: string; instruction: string | null };
+      }> = [];
+      const observeProviderEnvironment = (env: NodeJS.ProcessEnv) => {
+        // The daemon supplies this environment through its production launch
+        // path. A fresh child reads it, without starting an authenticated provider.
+        const child = spawnSync(process.execPath, ['-e', `
+          const { readFileSync } = require('node:fs');
+          process.stdout.write(JSON.stringify({
+            environment: {
+              HAPPYHERD_AUTOMATION_ID: process.env.HAPPYHERD_AUTOMATION_ID,
+              HAPPYHERD_AUTOMATION_RUN_ID: process.env.HAPPYHERD_AUTOMATION_RUN_ID,
+              HAPPYHERD_AUTOMATION_KIND: process.env.HAPPYHERD_AUTOMATION_KIND,
+            },
+            bootstrap: JSON.parse(readFileSync(process.env.HAPPYHERD_AUTOMATION_BOOTSTRAP_PATH, 'utf8')),
+          }));
+        `], { env, encoding: 'utf8', timeout: 5_000 });
+        expect(child.error).toBeUndefined();
+        expect(child.status).toBe(0);
+        providerObservations.push(JSON.parse(child.stdout));
+      };
+      if (outcome === 'completed') {
+        mocks.spawnHappyHerdCLI.mockImplementation((_args: string[], options: { env: NodeJS.ProcessEnv }) => {
+          observeProviderEnvironment(options.env);
+          return { pid: 7331, kill: vi.fn(() => { mocks.exitedPids.add(7331); return true; }), on: vi.fn() };
+        });
+        const initialSpawn = (mocks.rpcHandlers as CapturedRpcHandlers).spawnSession({
+          directory: root, agent: provider, effectiveSettings: serverMetadata.spawnSettings!,
+          automation: { id: automation.id, runId, kind: 'scheduled', instruction },
+        });
+        await vi.waitFor(() => expect(mocks.spawnHappyHerdCLI).toHaveBeenCalledOnce());
+        await control.onHappyHerdSessionWebhook(sessionId, serverMetadata, encryption);
+        await expect(initialSpawn).resolves.toMatchObject({ type: 'success', sessionId });
+        expect(providerObservations).toEqual([{
+          environment: {
+            HAPPYHERD_AUTOMATION_ID: automation.id,
+            HAPPYHERD_AUTOMATION_RUN_ID: runId,
+            HAPPYHERD_AUTOMATION_KIND: 'scheduled',
+          },
+          bootstrap: expect.objectContaining({ automationId: automation.id, runId, instruction }),
+        }]);
+        mocks.spawnHappyHerdCLI.mockClear();
+      } else {
+        await control.onHappyHerdSessionWebhook(sessionId, serverMetadata, encryption);
+      }
       let exitHandler!: (code: number, signal: string | null) => void;
-      mocks.spawnHappyHerdCLI.mockImplementation(() => {
+      mocks.spawnHappyHerdCLI.mockImplementation((_args: string[], options: { env: NodeJS.ProcessEnv }) => {
         if (outcome === 'spawn-failed') throw new Error('Fixture spawn failure');
+        if (outcome === 'completed') observeProviderEnvironment(options.env);
         return { pid: 4321, kill: vi.fn(), on: vi.fn((event: string, handler: typeof exitHandler) => {
           if (event === 'exit') exitHandler = handler;
         }) };
@@ -1110,7 +1159,17 @@ describe('daemon session continuity', () => {
             await vi.waitFor(() => expect(mocks.postSessionTask).toHaveBeenCalledOnce());
             expect(mocks.postSessionTask).toHaveBeenCalledWith(expect.objectContaining({ id: sessionId }),
               { localId: expect.stringMatching(/-continue$/), text: 'continue' });
-            if (outcome === 'completed') completeAndExit();
+            if (outcome === 'completed') {
+              expect(providerObservations).toHaveLength(2);
+              const [initialProvider, resumedProvider] = providerObservations;
+              expect(resumedProvider.environment).toEqual(initialProvider.environment);
+              expect(resumedProvider.bootstrap).toMatchObject({
+                automationId: initialProvider.environment.HAPPYHERD_AUTOMATION_ID,
+                runId: initialProvider.environment.HAPPYHERD_AUTOMATION_RUN_ID,
+                instruction: null,
+              });
+              completeAndExit();
+            }
           }
         }
       }
