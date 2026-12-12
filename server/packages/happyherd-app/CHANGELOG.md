@@ -1,3 +1,7 @@
+# December 11 — Keep scheduled runs through account switches
+
+- Scheduled Claude and Codex runs continue in the same conversation after an account switch, without repeating their task. History records the resumed provider’s outcome. If no account is available or resume fails, the stopped run is marked failed.
+
 # November 29 — Connect the apps to a server that also serves the web app
 
 - The iPhone and Mac apps now accept a self-hosted server that also serves the web app, instead of reporting that it is not a valid HappyHerd server. Opening the server's address in a browser still shows the web app. Only the server needs updating; existing app builds work.

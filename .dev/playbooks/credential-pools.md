@@ -24,8 +24,14 @@ to a different account. When all accounts were limited, the daemon saves the wai
 and sends one `continue` when an account becomes usable, including after a reset
 or daemon restart. Recovery to another account posts the switch event first. A
 failed recovery is tried again after one minute; a pool with no accounts ends
-the wait. A one-shot automation run is stopped without a saved wait; its schedule
-owns the next run. A persistent session receiving heartbeats waits normally.
+the wait. A one-shot automation run survives a successful account switch with the same run
+identity. Every successful one-shot resume, including refreshed credentials or
+the same account, receives one guarded continuation unless an accepted user message or
+stop supersedes it. Its resume bootstrap queues no original instruction; the
+continuation closes its input queue, and its provider records the outcome and
+exits. Rotation defers exit reconciliation until the handoff ends. With no usable
+account or a failed resume, the one-shot provider is stopped without a saved
+wait; its schedule owns the next run. A persistent session receiving heartbeats waits normally.
 It does not replay prior messages, poll quota, or own heartbeat scheduling. An accepted
 limit notice means only that the daemon owns the incident; final switched,
 exhausted, unchanged, or failed outcomes are separate evidence.
@@ -74,7 +80,12 @@ Start with the focused matrix in `.dev/VERIFY.md`. Include stale/duplicate limit
 notices, stable ID/version attribution, overlapping A/B auth activation and
 writeback, Codex reconnect ownership, nondefault Grok home restoration, the
 same provider-native conversation ID, one continuation per successful switch or
-recovered all-limited incident, and none on failed or unchanged immediate resumes. Then run
+recovered all-limited incident, and none on failed resumes or unchanged persistent
+sessions. For active one-shot runs, also prove one continuation on refreshed or
+unchanged resumes, failure on a real continuation-delivery error, a user message
+superseding the continuation without killing its provider, a failed superseding
+send ending the run, and a user stop ending the run. Closed-run provenance must
+not apply active one-shot failure handling. Then run
 Claude relogin tests for the same account and conversation, an unaffected other
 account, an in-flight turn, a failed pool read, updated daemon registration, and
 new-version limits from the tracked host before re-registration. Verify that

@@ -423,7 +423,14 @@ export async function startDaemon(): Promise<void> {
     const nativeResumes = new Map<string, ResumeMilestone>();
     // Keep a replacement attempt attached to its rotation even if that child
     // exits before the rotation's stop poll reaches resumeProvider.
-    const activeRotationResumes = new Map<string, { milestone?: ResumeMilestone; cancelWait?: boolean }>();
+    type RotationResume = {
+      milestone?: ResumeMilestone;
+      cancelWait?: boolean;
+      pendingUserMessages: Set<Promise<void>>;
+      userMessageAccepted?: boolean;
+      userMessageFailed?: boolean;
+    };
+    const activeRotationResumes = new Map<string, RotationResume>();
     const cancelledResumes = new Set<string>();
     let recoverWaiting = async (_wait: ProviderAccountWait, _current: () => boolean): Promise<'accepted' | 'archived' | 'failed'> => 'failed';
     const accountWaits = new ProviderAccountWaits(join(configuration.happyHomeDir, 'provider-account-waits.json'), {
@@ -1189,6 +1196,9 @@ export async function startDaemon(): Promise<void> {
 
     async function finalizeExitedAutomationSession(session: AutomationTrackedSession): Promise<void> {
       if (!automations || !session.automationId || !session.automationRunId) return;
+      // Rotation stops one provider to replace it in the same run. Both exit
+      // callbacks and periodic reconciliation must wait for that handoff.
+      if (session.happySessionId && activeRotationResumes.has(session.happySessionId)) return;
       if (!session.happySessionId) {
         await automations.confirmRunDidNotStart({
           automationId: session.automationId,
@@ -1197,6 +1207,9 @@ export async function startDaemon(): Promise<void> {
         });
         return;
       }
+      if ([...pidToTrackedSession.values()].some((candidate) => (
+        candidate.happySessionId === session.happySessionId && !hasProviderProcessExited(candidate.pid)
+      ))) return;
       const run = (await automations.listActiveRuns()).find((candidate) => (
         candidate.automationId === session.automationId
         && candidate.id === session.automationRunId
@@ -1554,20 +1567,38 @@ export async function startDaemon(): Promise<void> {
             return { type: 'error', errorMessage: `Session ${resolvedSessionId} was archived while waiting for an account.` };
           }
         }
+        const automationRun = metadata.startedFromDaemon && metadata.automationId && metadata.automationRunId
+          ? (await automations?.listActiveRuns())?.find((run) => (
+            run.status === 'started' && run.sessionId === resolvedSessionId
+            && run.automationId === metadata.automationId && run.id === metadata.automationRunId
+          ))
+          : undefined;
+        const automationBootstrap = automationRun
+          ? await prepareAutomationBootstrap({
+            schemaVersion: 1,
+            automationId: automationRun.automationId,
+            runId: automationRun.id,
+            kind: metadata.automationKind!,
+            // Continue through the ordinary encrypted message path; never
+            // enqueue the original scheduled instruction a second time.
+            instruction: null,
+          })
+          : null;
         if (cancelledResumes.has(happySessionId)) {
           return { type: 'error', errorMessage: `Resume of session ${happySessionId} was cancelled by a stop request.` };
         }
         const lateConflict = resumeConflict(resolvedSessionId, savedOwner);
         if (lateConflict) return lateConflict;
-
         const resumed = await spawnTrackedHappyHerdProcess({
           args: launch.args,
           cwd: launch.cwd,
+          automation: automationRun ? { id: automationRun.automationId, runId: automationRun.id } : undefined,
           reconnect: { happySessionId: resolvedSessionId, happyherdSessionMetadataFromLocalWebhook: metadata, encryption: tracked.encryption },
           env: buildSessionChildEnvironment(ambientEnvironment, {
             ...contextEnvironment(resumedContextBundle),
             ...agentRuntimeEnvironment,
             ...credentialResolution.env,
+            ...(automationBootstrap ? automationBootstrapEnvironment(automationBootstrap) : {}),
             ...(codexHome ? { CODEX_HOME: codexHome } : {}),
             ...(grokHome ? { GROK_HOME: grokHome } : {}),
             ...machineSessionSettingsEnvironment(providerResumeSettings ?? grokResumeSettings),
@@ -1916,7 +1947,13 @@ export async function startDaemon(): Promise<void> {
       if (providerLimitRotations.has(key)) return true;
       const rotationIncidentId = randomUUID();
       const quotaIncidentId = randomUUID();
-      const rotationResume: { milestone?: ResumeMilestone; cancelWait?: boolean } = {};
+      const rotationResume: RotationResume = { pendingUserMessages: new Set() };
+      const rotationCancelled = new Error(`Rotation was cancelled for ${notice.sessionId}`);
+      const waitForUserMessages = async (): Promise<void> => {
+        while (rotationResume.pendingUserMessages.size > 0) {
+          await Promise.all(rotationResume.pendingUserMessages);
+        }
+      };
       activeRotationResumes.set(notice.sessionId, rotationResume);
       let quotaMessagePosted = false;
       const postQuotaOnce = async (): Promise<void> => {
@@ -1934,24 +1971,53 @@ export async function startDaemon(): Promise<void> {
           provider: notice.provider,
           account: notice.account,
         };
+        const stopProvider = async (sessionId: string): Promise<void> => {
+          const live = [...pidToTrackedSession.values()].find((candidate) => (
+            candidate.happySessionId === sessionId && !hasProviderProcessExited(candidate.pid)
+          ));
+          if (!live) return;
+          if (!stopSession(sessionId, true)) throw new Error(`Could not stop limited provider for ${sessionId}`);
+          const deadline = Date.now() + 15_000;
+          while (!hasProviderProcessExited(live.pid)) {
+            if (Date.now() >= deadline) throw new Error(`Timed out stopping limited provider for ${sessionId}`);
+            await new Promise((resolve) => setTimeout(resolve, 100));
+          }
+          await onChildExited(live.pid);
+        };
+        const activeOneShotPid = async (): Promise<number | undefined> => {
+          const tracked = findTrackedSessionById(notice.sessionId);
+          if (!tracked?.happyherdSessionMetadataFromLocalWebhook?.startedFromDaemon) return undefined;
+          const session = trackedSessionWithAutomationProvenance(tracked);
+          const activeRun = (await automations?.listActiveRuns())?.some((run) => (
+            run.status === 'started' && run.sessionId === notice.sessionId
+            && run.automationId === session.automationId && run.id === session.automationRunId
+          ));
+          return activeRun ? tracked.pid : undefined;
+        };
+        const continueProvider = async (oneShotPid?: number): Promise<void> => {
+          const receipt = await sendLocalMessage({
+            sessionId: notice.sessionId,
+            messageId: `${rotationIncidentId}-continue`,
+            text: 'continue',
+          }, () => !rotationResume.cancelWait
+            && (oneShotPid === undefined || !hasProviderProcessExited(oneShotPid)));
+          if (!receipt.success) {
+            if (oneShotPid !== undefined && rotationResume.cancelWait) await waitForUserMessages();
+            const userInputFailed = rotationResume.userMessageFailed && !rotationResume.userMessageAccepted
+              && receipt.seq === undefined;
+            if (oneShotPid !== undefined && !hasProviderProcessExited(oneShotPid)
+              && (!rotationResume.cancelWait || userInputFailed)) {
+              throw new Error(`Could not continue one-shot provider: ${receipt.error}`);
+            }
+            logger.warn(`[CREDENTIAL POOL] Failed to deliver continuation for ${notice.sessionId}: ${receipt.error}`);
+          }
+        };
         let result: Awaited<ReturnType<typeof rotateProviderSessionAfterLimit>>;
         try {
           result = await rotateProviderSessionAfterLimit(managedNotice, {
-            stopProvider: async (sessionId) => {
-              const live = [...pidToTrackedSession.values()].find((candidate) => (
-                candidate.happySessionId === sessionId && !hasProviderProcessExited(candidate.pid)
-              ));
-              if (!live) return;
-              if (!stopSession(sessionId, true)) throw new Error(`Could not stop limited provider for ${sessionId}`);
-              const deadline = Date.now() + 15_000;
-              while (!hasProviderProcessExited(live.pid)) {
-                if (Date.now() >= deadline) throw new Error(`Timed out stopping limited provider for ${sessionId}`);
-                await new Promise((resolve) => setTimeout(resolve, 100));
-              }
-              await onChildExited(live.pid);
-            },
+            stopProvider,
             resumeProvider: async (sessionId) => {
-              if (rotationResume.cancelWait) throw new Error(`Rotation was cancelled for ${sessionId}`);
+              if (rotationResume.cancelWait) throw rotationCancelled;
               const result = await resumeSession(sessionId, {
                 waitForNativeResume: true,
                 coalescedResume: rotationResume.milestone,
@@ -1973,15 +2039,9 @@ export async function startDaemon(): Promise<void> {
               return providerAccount;
             },
             onAccountSwitched: async ({ sessionId, provider, fromAccount, toAccount }) => {
+              const oneShotPid = await activeOneShotPid();
               await postProviderAccountSwitched(sessionId, provider, fromAccount, toAccount, rotationIncidentId);
-              const receipt = await sendLocalMessage({
-                sessionId,
-                messageId: `${rotationIncidentId}-continue`,
-                text: 'continue',
-              }, () => !rotationResume.cancelWait);
-              if (!receipt.success) {
-                logger.warn(`[CREDENTIAL POOL] Failed to deliver continuation for ${sessionId}: ${receipt.error}`);
-              }
+              await continueProvider(oneShotPid);
             },
             onNoUsableAccount: async () => {
               const tracked = findTrackedSessionById(notice.sessionId);
@@ -2001,8 +2061,23 @@ export async function startDaemon(): Promise<void> {
               accountWaits.stopped(notice.sessionId);
             },
           });
+          if (result.type === 'refreshed' || result.type === 'unchanged') {
+            const oneShotPid = await activeOneShotPid();
+            if (oneShotPid !== undefined) await continueProvider(oneShotPid);
+          }
         } catch (error) {
           accountWaits.cancel(notice.sessionId);
+          try {
+            if (error === rotationCancelled) await postQuotaOnce();
+          } finally {
+            if (error === rotationCancelled) await waitForUserMessages();
+            const userInputFailed = rotationResume.userMessageFailed && !rotationResume.userMessageAccepted;
+            if ((error !== rotationCancelled || userInputFailed) && await activeOneShotPid() !== undefined) {
+              // A failed native restoration or registration can leave its host
+              // alive. End that one-shot provider before recording failed history.
+              await stopProvider(notice.sessionId);
+            }
+          }
           logger.warn(`[CREDENTIAL POOL] Failed to rotate ${notice.provider} account for ${notice.sessionId}`, error);
           await postQuotaOnce();
           return;
@@ -2013,10 +2088,20 @@ export async function startDaemon(): Promise<void> {
         }
       })().catch((error) => {
         logger.warn(`[CREDENTIAL POOL] Failed to persist ${notice.provider} quota exhaustion for ${notice.sessionId}`, error);
-      }).finally(() => {
+      }).finally(async () => {
+        // A user message can replace the rotation's continuation before it has
+        // spawned a provider. Keep this run open until that send settles.
+        while (rotationResume.pendingUserMessages.size > 0) {
+          await Promise.all(rotationResume.pendingUserMessages);
+        }
         providerLimitRotations.delete(key);
         if (activeRotationResumes.get(notice.sessionId) === rotationResume) {
           activeRotationResumes.delete(notice.sessionId);
+          try {
+            await reconcileAutomationRuns();
+          } catch (error) {
+            logger.warn('[AUTOMATIONS] Failed to reconcile after account rotation', error);
+          }
         }
       });
       providerLimitRotations.set(key, handling);
@@ -2555,10 +2640,20 @@ export async function startDaemon(): Promise<void> {
       return Boolean(tracked && !hasProviderProcessExited(tracked.pid));
     };
     sendLocalMessage = async (request, current) => {
+      let finishUserMessage: (() => void) | undefined;
+      const rotation = current ? undefined : activeRotationResumes.get(request.sessionId);
       if (!current) {
         accountWaits.cancel(request.sessionId);
-        const rotation = activeRotationResumes.get(request.sessionId);
-        if (rotation) rotation.cancelWait = true;
+        if (rotation) {
+          rotation.cancelWait = true;
+          let finish!: () => void;
+          const pending = new Promise<void>((resolve) => { finish = resolve; });
+          rotation.pendingUserMessages.add(pending);
+          finishUserMessage = () => {
+            rotation.pendingUserMessages.delete(pending);
+            finish();
+          };
+        }
       }
       const identity = {
         schemaVersion: 1 as const, type: 'session-message' as const,
@@ -2585,13 +2680,17 @@ export async function startDaemon(): Promise<void> {
             throw new Error(resumed.type === 'error' ? resumed.errorMessage : 'Session workspace is unavailable');
           }
         }
+        if (rotation) rotation.userMessageAccepted = true;
         return { ...identity, success: true, status: 'queued', seq };
       } catch (error) {
+        if (rotation) rotation.userMessageFailed = true;
         return {
           ...identity, success: false, status: seq === undefined ? 'failed' : 'queued',
           ...(seq === undefined ? {} : { seq }),
           error: error instanceof Error ? error.message : String(error),
         };
+      } finally {
+        finishUserMessage?.();
       }
     };
     recoverWaiting = async (wait, current) => {

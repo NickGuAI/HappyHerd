@@ -450,6 +450,7 @@ export async function runCodex(opts: {
     };
 
     const handleUserMessage = createSerialAsyncHandler<UserMessage>(async (message) => {
+        if (automationBootstrap?.instruction === null && messageQueue.isClosed()) return;
         const queueMessageId = message.meta?.deliveryMode === 'queue'
             ? message.localKey ?? message.meta.queueMessageId
             : undefined;
@@ -555,6 +556,7 @@ export async function runCodex(opts: {
                 attachmentsForThisMessage,
                 queueMessageId,
             );
+            if (automationBootstrap?.instruction === null) messageQueue.close();
             logger.debug(`[HEARTBEAT] Queued isolated Codex occurrence ${heartbeat.occurrenceId}`);
             return;
         }
@@ -618,6 +620,7 @@ export async function runCodex(opts: {
             attachments: attachmentsForThisMessage,
             queueMessageId,
         });
+        if (automationBootstrap?.instruction === null) messageQueue.close();
         if (enqueueResult === 'clear') {
             logger.debug('[Codex] /clear command pushed to isolated queue');
         }
@@ -627,7 +630,7 @@ export async function runCodex(opts: {
         });
     });
     session.onUserMessage(handleUserMessage);
-    if (automationBootstrap) {
+    if (automationBootstrap && automationBootstrap.instruction !== null) {
         enqueueCodexUserText({
             text: automationBootstrap.instruction,
             mode: {
