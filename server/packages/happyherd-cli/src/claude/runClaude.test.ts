@@ -100,7 +100,7 @@ import { mergeUsageLimits } from './utils/usageLimits';
 
 const automationTemporaryDirectories: string[] = [];
 
-async function installAutomationBootstrap(instruction: string) {
+async function installAutomationBootstrap(instruction: string | null) {
     const directory = await mkdtemp(path.join(os.tmpdir(), 'happyherd-run-claude-automation-'));
     automationTemporaryDirectories.push(directory);
     const bootstrap = {
@@ -230,12 +230,13 @@ async function startRemoteRunClaudeHarness(opts: {
     loopOptions.onSessionReady(runtimeSession);
     const goalActionHandler = registerHandler.mock.calls.find(([method]) => method === 'goal-action')?.[1];
 
-    const finish = async () => {
+    const finish = async (expectedExitCode = 0) => {
         const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {
             throw new Error('process.exit');
         }) as never);
         loopDeferred.resolve(0);
         await expect(runPromise).rejects.toThrow('process.exit');
+        expect(exitSpy).toHaveBeenCalledWith(expectedExitCode);
         exitSpy.mockRestore();
     };
 
@@ -1487,6 +1488,48 @@ describe('runClaude remote JSONL scanner', () => {
             status: 'completed',
         });
         expect(harness.sessionClient.flush).toHaveBeenCalled();
+    });
+
+    it.each(['completed', 'failed'] as const)('resumes one automation continuation and persists its exact %s outcome', async (status) => {
+        const bootstrap = await installAutomationBootstrap(null);
+        vi.stubEnv('HAPPYHERD_RECONNECT_SESSION_ID', 'happyherd-session-1');
+        vi.stubEnv('HAPPYHERD_RECONNECT_ENCRYPTION_KEY', Buffer.alloc(32).toString('base64'));
+        vi.stubEnv('HAPPYHERD_RECONNECT_ENCRYPTION_VARIANT', 'legacy');
+        vi.stubEnv('HAPPYHERD_ROTATION_RESUME_ID', 'claude-session-1');
+        const harness = await startRemoteRunClaudeHarness();
+        const queue = harness.loopOptions.messageQueue;
+
+        expect(queue.queue).toEqual([]);
+        expect(queue.isClosed()).toBe(false);
+        expect(harness.loopOptions).toMatchObject({
+            nativeResume: { sessionId: 'claude-session-1' },
+            permissionMode: 'bypassPermissions',
+            unattended: true,
+        });
+        await harness.loopOptions.nativeResume.onRestored();
+        expect(mockNotifyDaemonSessionStarted.mock.calls.at(-1)?.[3]).toBe('claude-session-1');
+
+        const receive = harness.sessionClient.onUserMessage.mock.calls[0][0];
+        await Promise.all([
+            receive({ content: { text: 'continue' }, localKey: 'resume-turn', meta: { deliveryMode: 'queue' } }),
+            receive({ content: { text: 'second message' }, localKey: 'later-turn', meta: { deliveryMode: 'queue' } }),
+        ]);
+        expect(queue.queue).toEqual([
+            expect.objectContaining({ message: 'continue', queueMessageId: 'resume-turn' }),
+        ]);
+        expect(queue.isClosed()).toBe(true);
+        const message = status === 'failed' ? 'Provider failed after resuming.' : null;
+        harness.loopOptions.onProviderResult({ status, message });
+        await harness.finish(status === 'failed' ? 1 : 0);
+
+        expect(harness.sessionClient.getMetadata().automationProviderOutcome).toMatchObject({
+            automationId: bootstrap.automationId,
+            runId: bootstrap.runId,
+            status,
+            message,
+        });
+        expect(harness.sessionClient.sendSessionDeath).toHaveBeenCalledOnce();
+        expect(harness.sessionClient.close).toHaveBeenCalledOnce();
     });
 
     it('rejects Claude goal-action while Claude is still thinking', async () => {

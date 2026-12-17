@@ -23,7 +23,8 @@ const mocks = vi.hoisted(() => {
     let failResume = false;
     let staleResumedHostPid = false;
     let wrongResumedThread = false;
-    let automationInstruction = 'Deliver the automation task.';
+    let automationInstruction: string | null = 'Deliver the automation task.';
+    let providerFailure: string | null = null;
     const permissionHandleToolCall = vi.fn(async () => ({ decision: 'approved' }));
     const startThreadCalls: Array<Record<string, unknown>> = [];
     const resumeThreadCalls: Array<Record<string, unknown>> = [];
@@ -84,8 +85,9 @@ const mocks = vi.hoisted(() => {
         shouldUseStaleResumedHostPid() { return staleResumedHostPid; },
         setWrongResumedThread(value: boolean) { wrongResumedThread = value; },
         shouldUseWrongResumedThread() { return wrongResumedThread; },
-        setAutomationInstruction(value: string) { automationInstruction = value; },
+        setAutomationInstruction(value: string | null) { automationInstruction = value; },
         getAutomationInstruction() { return automationInstruction; },
+        setProviderFailure(value: string | null) { providerFailure = value; },
         setAgentState(value: Record<string, unknown>) {
             agentState = value;
         },
@@ -102,6 +104,7 @@ const mocks = vi.hoisted(() => {
             eventHandler?.({
                 type: 'task_complete',
                 provider_terminal: true,
+                ...(providerFailure ? { status: 'failed', error: providerFailure } : {}),
                 ...(turnId ? { turn_id: turnId } : {}),
             });
         },
@@ -139,6 +142,7 @@ const mocks = vi.hoisted(() => {
             staleResumedHostPid = false;
             wrongResumedThread = false;
             automationInstruction = 'Deliver the automation task.';
+            providerFailure = null;
             agentState = { controlledByUser: false };
             reconnectAgentState = { controlledByUser: false };
             approvalHandler = null;
@@ -491,6 +495,53 @@ describe('runCodex automation process lifecycle', () => {
         expect(calls[0][0]).toBe('session-one');
         expect(calls[0][3]).toBeUndefined();
         if (outcome === 'success') expect(calls[1]).toEqual([ 'session-one', expect.objectContaining({ hostPid: 42 }), expect.any(Object), 'retained-thread' ]);
+    });
+
+    it.each(['completed', 'failed'] as const)('resumes one automation continuation and persists its exact %s outcome', async (status) => {
+        const exit = vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+            mocks.events.push(`exit:${code}`);
+            return undefined;
+        }) as never);
+        const closeQueue = vi.spyOn(MessageQueue2.prototype, 'close');
+        process.env.HAPPYHERD_RECONNECT_SESSION_ID = 'session-one';
+        process.env.HAPPYHERD_RECONNECT_ENCRYPTION_KEY = Buffer.alloc(32).toString('base64');
+        process.env.HAPPYHERD_RECONNECT_ENCRYPTION_VARIANT = 'dataKey';
+        process.env.HAPPYHERD_ROTATION_RESUME_ID = 'retained-thread';
+        mocks.setAutomationInstruction(null);
+        const message = status === 'failed' ? 'Provider failed after resuming.' : null;
+        mocks.setProviderFailure(message);
+
+        const run = runCodex({
+            credentials: { token: 'test-token' } as never,
+            startedBy: 'daemon',
+            resumeThreadId: 'retained-thread',
+        });
+        await vi.waitFor(() => {
+            expect(vi.mocked(notifyDaemonSessionStarted).mock.calls.at(-1)?.[3]).toBe('retained-thread');
+        });
+        expect(mocks.startThreadCalls).toEqual([]);
+        expect(mocks.resumeThreadCalls).toEqual([expect.objectContaining({ threadId: 'retained-thread' })]);
+        expect(mocks.sendTurnCalls).toEqual([]);
+        expect(closeQueue).not.toHaveBeenCalled();
+        expect(mocks.session.skipExistingMessages).toHaveBeenLastCalledWith([], 0);
+
+        const receive = mocks.session.onUserMessage.mock.calls.at(-1)?.[0];
+        expect(receive).toBeTypeOf('function');
+        receive({ content: { text: 'continue' }, localKey: 'resume-turn', meta: { deliveryMode: 'queue' } });
+        receive({ content: { text: 'second message' }, localKey: 'later-turn', meta: { deliveryMode: 'queue' } });
+        await run;
+
+        expect(closeQueue).toHaveBeenCalledOnce();
+        expect(mocks.sendTurnCalls).toEqual([expect.objectContaining({ prompt: 'continue' })]);
+        expect(mocks.getMetadata().automationProviderOutcome).toMatchObject({
+            automationId: '11111111-1111-4111-8111-111111111111',
+            runId: '22222222-2222-4222-8222-222222222222',
+            status,
+            message,
+        });
+        expect(exit).toHaveBeenCalledWith(status === 'failed' ? 1 : 0);
+        expect(mocks.events.indexOf(`outcome:${status}`)).toBeLessThan(mocks.events.indexOf('session-death'));
+        expect(mocks.events).toContain('client-disconnect');
     });
 
     it('persists completion, finalizes the session, then exits with the terminal status', async () => {
