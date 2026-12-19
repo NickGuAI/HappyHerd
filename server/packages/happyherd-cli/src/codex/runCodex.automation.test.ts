@@ -7,6 +7,7 @@ import { readContextPromptFromEnvironment, instructionReceiptMetadata } from '@/
 import { notifyDaemonSessionStarted } from '@/daemon/controlClient';
 import { HAPPYHERD_MACHINE_SESSION_SETTINGS_ENV } from '@happyherd/wire';
 import { MessageQueue2 } from '@/utils/MessageQueue2';
+import { sessionTaskSettings } from '@/api/sessionTaskSettings';
 
 const mocks = vi.hoisted(() => {
     const events: string[] = [];
@@ -527,7 +528,13 @@ describe('runCodex automation process lifecycle', () => {
 
         const receive = mocks.session.onUserMessage.mock.calls.at(-1)?.[0];
         expect(receive).toBeTypeOf('function');
-        receive({ content: { text: 'continue' }, localKey: 'resume-turn', meta: { deliveryMode: 'queue' } });
+        receive({
+            content: { text: 'continue' }, localKey: 'rotation-incident-continue',
+            meta: {
+                deliveryMode: 'queue', queueMessageId: 'rotation-incident-continue',
+                ...sessionTaskSettings(mocks.getMetadata()),
+            },
+        });
         receive({ content: { text: 'second message' }, localKey: 'later-turn', meta: { deliveryMode: 'queue' } });
         await run;
 
