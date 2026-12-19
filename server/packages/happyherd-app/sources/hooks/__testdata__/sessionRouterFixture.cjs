@@ -6,7 +6,6 @@ const appRoot = resolve(__dirname, '../../..');
 const stubs = {
     '@/sync/storage': `export const storage = { getState: () => ({ sessions: { A: { id: 'A' }, B: { id: 'B' }, C: { id: 'C' } } }) };`,
     '@/sync/sync': `export const sync = { preloadSession() {} };`,
-    '@/track': `export const trackSessionSwitched = () => {};`,
     '@/utils/perfLog': `export const perfMark = () => {};`,
     '@/utils/platform': `export const isRunningOnMac = () => false;`,
     '@/components/herd/shell/phoneShell': `export const useHerdPhoneShell = { getState: () => ({ closeDrawer() {} }) };`,

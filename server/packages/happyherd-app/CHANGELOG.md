@@ -1,3 +1,9 @@
+# December 19 — No usage tracking
+
+- HappyHerd no longer tracks how you use it. The app and the web app no longer include the PostHog analytics client, so they send no usage events, screen names or feature-flag requests to PostHog or any other analytics service, whatever key a build sets.
+- The Analytics switch in **Settings > Account** is gone, because there is nothing left to switch off. A choice you saved there stays in your synced settings, so older app versions on your other devices keep honoring it.
+- Uploads that features need stay: your encrypted sessions and their metadata, and the token counts behind the Usage page, go to the HappyHerd server you connect to; push notifications go through Expo; voice goes to ElevenLabs only when you start it. `server/PRIVACY.md` lists each one.
+
 # December 19 — Run queued continuations after account switches
 
 - Scheduled Claude runs now consume their queued continuation when its settings require a new provider query after an account switch. The run keeps its identity, records the resumed provider's outcome, and exits when the work ends.

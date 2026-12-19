@@ -16,6 +16,9 @@ its downloads. Happy's app-store listings and hosted services belong to upstream
   machine and to pick your task tracker.
 - **Organizing ongoing work:** the [Projects and Assistant guide](projects-and-assistant.md)
   describes current source, including Commander and persistent-session behavior.
+- **Running bots without the app:** [BellOx](https://github.com/NickGuAI/BellOx)
+  is HappyHerd's bot layer as a standalone command line tool. It is pre-release,
+  with nothing to install yet, and nothing moves to it from HappyHerd.
 - **Running your own server:** use the [deployment guide](deployment.md).
 - **Building native clients:** use [native build instructions](native-app-builds.md);
   a successful build is separate from a signed, published application.

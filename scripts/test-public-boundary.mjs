@@ -105,6 +105,20 @@ for (const suffix of ['.evil', ',evil']) {
     'operator-specific personal identity',
   ));
 }
+const approvedCompanionUrl = `https://github.com/${approvedRepositoryOwner}/BellOx`;
+assert.deepEqual(inspect('README.md', `Read [BellOx](${approvedCompanionUrl}).`), []);
+assert.deepEqual(inspect('README.md', `See ${approvedCompanionUrl}/blob/main/ROADMAP.md.`), []);
+for (const unapprovedCompanionContext of [
+  `${approvedCompanionUrl}.evil`,
+  `${approvedCompanionUrl}-fork`,
+  `https://raw.githubusercontent.com/${approvedRepositoryOwner}/BellOx/main/README.md`,
+  `https://example.com/${approvedRepositoryOwner}/BellOx`,
+  `Repository: ${approvedRepositoryOwner}/BellOx.`,
+]) {
+  assert(inspect('README.md', unapprovedCompanionContext).includes(
+    'operator-specific personal identity',
+  ));
+}
 assert.equal(hasExactMarkdownLink(`[support](${approvedSupportUrl})`, approvedSupportUrl), true);
 assert.equal(hasExactMarkdownLink(`[support](${approvedSupportUrl}.evil)`, approvedSupportUrl), false);
 assert.equal(hasExactMarkdownLink(`[support](${approvedSupportUrl},evil)`, approvedSupportUrl), false);

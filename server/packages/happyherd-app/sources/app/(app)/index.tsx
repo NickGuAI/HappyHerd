@@ -10,7 +10,6 @@ import { useRouter } from "expo-router";
 import { StyleSheet, useUnistyles, withUnistyles } from "react-native-unistyles";
 import { getRandomBytesAsync } from "expo-crypto";
 import { Typography } from "@/constants/Typography";
-import { trackAccountCreated, trackAccountRestored } from '@/track';
 import { HomeHeaderNotAuth } from "@/components/HomeHeader";
 import { HerdLanding } from "@/components/herd/pages/HerdLanding";
 import { PhoneHomeRoute } from "@/components/herd/mobile/PhoneHomeRoute";
@@ -58,7 +57,6 @@ function NotAuthenticated() {
             const token = await authGetToken(secret);
             if (!token) throw new Error('Missing authentication token');
             await auth.login(token, encodeBase64(secret, 'base64url'), 'new-account');
-            trackAccountCreated();
         } catch {
             Modal.alert(t('common.error'), t('welcome.accountCreationFailed'), [
                 { text: t('common.cancel'), style: 'cancel' },
@@ -109,7 +107,6 @@ function NotAuthenticated() {
                                 numberOfLines={2}
                                 title={t('navigation.restoreWithSecretKey')}
                                 onPress={() => {
-                                    trackAccountRestored();
                                     router.push(accountAccessRoutes.accountKey);
                                 }}
                                 display="inverted"
@@ -121,7 +118,6 @@ function NotAuthenticated() {
                                 numberOfLines={2}
                                 title={t('welcome.loginWithMobileApp')}
                                 onPress={() => {
-                                    trackAccountRestored();
                                     router.push(accountAccessRoutes.linkedDevice);
                                 }}
                                 display="inverted"

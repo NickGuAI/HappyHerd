@@ -35,6 +35,17 @@ belong to upstream; they are not HappyHerd downloads or support channels.
 | Open and manage durable side chats | HappyHerd-owned [side-chat lifecycle](.dev/playbooks/side-chat-lifecycle.md) | Current source; do not assume the latest lifecycle is in 1.2.4 |
 <!-- /rename:preserve -->
 
+## BellOx: the bot layer on its own
+
+[BellOx](https://github.com/NickGuAI/BellOx) is HappyHerd's bot layer as a
+standalone command line tool: one coordinating agent works with a project
+manager for each project, and work is dispatched from comments in Google Docs.
+HappyHerd remains the app and web interface; BellOx is meant to work without it.
+
+BellOx is **pre-release**. There is nothing to install yet, so do not rely on
+any package named `bellox` until a BellOx release links it. There is no
+migration: HappyHerd keeps working as it does, and nothing is copied to BellOx.
+
 ## Downloads and platform availability
 
 As checked on October 8, 2026, the latest stable installer release is

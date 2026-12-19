@@ -33,6 +33,13 @@ const approvedRepositoryDisplayPattern = new RegExp(
     + `(?=$|[\\s)"'\\x60\\]}>]|[.,](?:$|[\\s)"'\\x60\\]}>]))`,
   'g',
 );
+// The README and product guide point readers to the public BellOx repository.
+// Only that exact GitHub repository URL is approved, not its owner in general.
+const approvedCompanionRepositoryUrlPattern = new RegExp(
+  `https://github\\.com/${approvedRepositoryOwner}/BellOx`
+    + `(?=$|/|[\\s)"'\\x60\\]}>]|[.,](?:$|[\\s)"'\\x60\\]}>]))`,
+  'g',
+);
 // These two files are byte-identical to the explicitly approved public upstream
 // 4b7d763ee3afda04985f3210b9cb9acf9359c7d9. Their license copyright and registry
 // deprecation metadata contain public maintainer attribution, not operator data.
@@ -163,7 +170,8 @@ function inspectText(path, text) {
   for (const url of text.match(/https?:\/\/[^\s)"'`\]}>]+/g) ?? []) {
     const withoutApprovedUrlIdentity = url
       .replace(approvedPublicSupportPattern, '')
-      .replace(approvedRepositoryUrlPattern, '');
+      .replace(approvedRepositoryUrlPattern, '')
+      .replace(approvedCompanionRepositoryUrlPattern, '');
     if (personalIdentityMarkers.some((pattern) => pattern.test(withoutApprovedUrlIdentity))) {
       findings.push('operator-specific personal identity');
     }
@@ -171,6 +179,7 @@ function inspectText(path, text) {
   const withoutApprovedPublicIdentity = text
     .replace(approvedPublicSupportPattern, '')
     .replace(approvedRepositoryUrlPattern, '')
+    .replace(approvedCompanionRepositoryUrlPattern, '')
     .replace(approvedRepositoryDisplayPattern, '');
   if (personalIdentityMarkers.some((pattern) => pattern.test(withoutApprovedPublicIdentity))) {
     findings.push('operator-specific personal identity');

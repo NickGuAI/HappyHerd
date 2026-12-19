@@ -225,7 +225,6 @@ const virtualModules: Record<string, string> = {
     `,
     '@/sync/serverConfig': `export const isUsingCustomServer = () => new URLSearchParams(window.location.search).get('server') === 'custom';`,
     '@/sync/ops': opNames.map((name) => `export const ${name} = async () => ({ success: true });`).join('\n'),
-    '@/track': `export const trackFriendsSearch = () => { window.__FRIENDS_SEARCHES__ = (window.__FRIENDS_SEARCHES__ ?? 0) + 1; };`,
     '@/modal': `export const Modal = { alert: () => {}, confirm: async () => false, show: () => {} }; export const useModal = () => ({ dismissTopModal: () => false });`,
     '@/hooks/useVisibleSessionListViewData': `export const useVisibleSessionListViewData = () => []; export const useHasArchivedSessions = () => false;`,
     '@/hooks/useInboxHasContent': `export const useInboxHasContent = () => true;`,

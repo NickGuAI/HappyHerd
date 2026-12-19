@@ -41,7 +41,6 @@ vi.mock('@/sync/apiProjects', () => ({ fetchProjects: vi.fn() }));
 vi.mock('@/sync/projects', () => ({ decryptProjectRecord: vi.fn(), loadProjectAvatar: vi.fn() }));
 vi.mock('@/config', () => ({ config: {} }));
 vi.mock('@/log', () => ({ log: { log: vi.fn() } }));
-vi.mock('@/track', () => ({ tracking: null, trackMessageSent: vi.fn() }));
 vi.mock('@/modal', () => ({ Modal: { alert: mocks.alert } }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
 vi.mock('@/utils/readFileBytes', () => ({}));

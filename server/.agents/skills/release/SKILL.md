@@ -499,7 +499,7 @@ Web releases go through TeamCity (`Lab_HappyHerdWeb`). The config is in the Team
 
 Flow: `expo export --platform web` -> nginx:alpine static serve -> Docker build -> push -> K8s deploy.
 
-Build args: `POSTHOG_API_KEY`, `REVENUE_CAT_STRIPE`.
+Build arg: `REVENUE_CAT_STRIPE`.
 
 Guide the user to trigger the TeamCity build, or help with manual Docker builds if needed.
 

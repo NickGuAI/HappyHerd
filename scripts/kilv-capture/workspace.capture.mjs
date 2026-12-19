@@ -246,7 +246,6 @@ scenes.push({
 // synthetic service boundary. They do not change the production route graph.
 scenes.push({
   id:'connect-terminal',label:'Connect terminal · paste authentication URL',fixture:empty,
-  modules:{'@/track':`export const trackConnectAttempt=()=>{};`},
   sourcePaths:source(['ConnectButton']),ready:'input',
   limitations:['The Authenticate Terminal title remains ellipsized in its fixed 210 px container; a rendered comparison against baseline 189c504b confirmed that title truncation predates this redesign. The manual URL input overflow introduced by the 16 px mono typography is fixed with minWidth:0. Each capture asserts the input and confirmation control remain within the card while retaining 16 px JetBrains Mono.'],
   prepare:async(page,viewport)=>{
