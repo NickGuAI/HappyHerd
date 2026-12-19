@@ -36,7 +36,7 @@ const approvedRepositoryDisplayPattern = new RegExp(
 // The README and product guide point readers to the public BellOx repository.
 // Only that exact GitHub repository URL is approved, not its owner in general.
 const approvedCompanionRepositoryUrlPattern = new RegExp(
-  `https://github\\.com/${approvedRepositoryOwner}/BellOx`
+  `https://github\\.com/${approvedRepositoryOwner}/Bell-Ox`
     + `(?=$|/|[\\s)"'\\x60\\]}>]|[.,](?:$|[\\s)"'\\x60\\]}>]))`,
   'g',
 );
