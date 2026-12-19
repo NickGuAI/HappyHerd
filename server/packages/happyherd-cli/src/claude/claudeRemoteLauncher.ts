@@ -798,7 +798,9 @@ export async function claudeRemoteLauncher(
                     await finishQuotaFailure();
                 }
 
-                if (session.queue.isClosed()) {
+                // Closing one-shot input stops admission, not work already
+                // deferred to the next query (for example a mode change).
+                if (session.queue.isClosed() && !pending && session.queue.size() === 0) {
                     exitReason = 'exit';
                 }
                 
