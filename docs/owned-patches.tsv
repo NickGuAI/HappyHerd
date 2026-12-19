@@ -952,6 +952,7 @@ ISSUE_519_QUEUED_CONTINUATION	code-ready	fix(claude): drain deferred one-shot co
 ISSUE_519_CONTINUATION_GOLDENS	code-ready	test(changelog): refresh queued continuation release note baselines	docs/acceptance/issue-287/golden/production-changelog-latest-entries-light-390.png
 ISSUE_523_REMOVE_USAGE_TRACKING	code-ready	fix(privacy): remove usage tracking from the apps	server/packages/happyherd-app/sources/sync/settings.spec.ts
 ISSUE_523_BELLOX_POINTER	code-ready	docs(readme): point to the standalone BellOx bot layer	scripts/test-public-boundary.mjs
+ISSUE_523_BELL_OX_LINK	code-ready	docs(readme): point the BellOx links at its new repository	scripts/test-public-boundary.mjs
 ISSUE_523_CONNECTED_SERVER_WORDING	code-ready	docs(privacy): name the connected server for kept uploads	server/PRIVACY.md
 ISSUE_523_CAPTURE_TRACK_STUBS	code-ready	test(kilv): drop tracking stubs from capture scripts	scripts/kilv-capture/routes.mocks.mjs
 ISSUE_523_TRACKING_CHANGELOG_GOLDENS	code-ready	test(changelog): refresh usage tracking removal release note baselines	docs/acceptance/issue-287/golden/production-changelog-latest-entries-light-390.png
