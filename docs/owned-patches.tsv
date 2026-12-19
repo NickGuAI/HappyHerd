@@ -953,3 +953,4 @@ ISSUE_519_CONTINUATION_GOLDENS	code-ready	test(changelog): refresh queued contin
 ISSUE_523_REMOVE_USAGE_TRACKING	code-ready	fix(privacy): remove usage tracking from the apps	server/packages/happyherd-app/sources/sync/settings.spec.ts
 ISSUE_523_BELLOX_POINTER	code-ready	docs(readme): point to the standalone BellOx bot layer	scripts/test-public-boundary.mjs
 ISSUE_523_CONNECTED_SERVER_WORDING	code-ready	docs(privacy): name the connected server for kept uploads	server/PRIVACY.md
+ISSUE_523_CAPTURE_TRACK_STUBS	code-ready	test(kilv): drop tracking stubs from capture scripts	scripts/kilv-capture/routes.mocks.mjs
