@@ -18,7 +18,7 @@ HappyHerd Coder is committed to protecting your privacy. This policy explains ho
 - **Device IDs**: Anonymous identifiers for device pairing
 - **Session IDs**: Identifiers for your Claude Code terminal sessions
 - **Push Notification Tokens**: Device tokens for sending push notifications via Expo's push notification service
-- **Token Usage**: For each agent reply, the HappyHerd CLI sends your HappyHerd server the provider, model, token counts and any cost estimate, with the session ID, so the Usage page can show them. These records are not end-to-end encrypted, and they are deleted with their session.
+- **Token Usage**: For each agent reply, the HappyHerd CLI sends the provider, model, token counts and any cost estimate, with the session ID, to the HappyHerd server it connects to, so the Usage page can show them. These records are not end-to-end encrypted, and they are deleted with their session.
 
 ### No Usage Analytics
 HappyHerd does not track how you use it. The app and the web app contain no analytics client: they send no usage events, screen views, or device and network details to PostHog or any other analytics or tracking service, and no build setting can turn this on. The HappyHerd CLI and server send no analytics either. Earlier versions could send usage events to PostHog when a build included a PostHog key; that code has been removed, along with the Analytics switch in Settings.
