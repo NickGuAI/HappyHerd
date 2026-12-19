@@ -28,8 +28,10 @@ the wait. A one-shot automation run survives a successful account switch with th
 identity. Every successful one-shot resume, including refreshed credentials or
 the same account, receives one guarded continuation unless an accepted user message or
 stop supersedes it. Its resume bootstrap queues no original instruction; the
-continuation closes its input queue, and its provider records the outcome and
-exits. Rotation defers exit reconciliation until the handoff ends. With no usable
+continuation closes its input queue to further messages. Claude must still drain
+any batch deferred for a mode change, isolation, or credential refresh before
+exiting; queue closure alone does not mean the continuation ran. The provider
+records the outcome and exits. Rotation defers exit reconciliation until the handoff ends. With no usable
 account or a failed resume, the one-shot provider is stopped without a saved
 wait; its schedule owns the next run. A persistent session receiving heartbeats waits normally.
 It does not replay prior messages, poll quota, or own heartbeat scheduling. An accepted
@@ -85,7 +87,11 @@ sessions. For active one-shot runs, also prove one continuation on refreshed or
 unchanged resumes, failure on a real continuation-delivery error, a user message
 superseding the continuation without killing its provider, a failed superseding
 send ending the run, and a user stop ending the run. Closed-run provenance must
-not apply active one-shot failure handling. Then run
+not apply active one-shot failure handling. Exercise a resumed one-shot through
+the actual queued session-message callback and provider queue consumer, including
+a continuation whose saved settings change Claude's restored mode. Verify one
+provider submission, no original instruction replay, exact outcome, and exit;
+checking only queue contents or a mocked daemon send is insufficient. Then run
 Claude relogin tests for the same account and conversation, an unaffected other
 account, an in-flight turn, a failed pool read, updated daemon registration, and
 new-version limits from the tracked host before re-registration. Verify that

@@ -1,3 +1,7 @@
+# December 19 — Run queued continuations after account switches
+
+- Scheduled Claude runs now consume their queued continuation when its settings require a new provider query after an account switch. The run keeps its identity, records the resumed provider's outcome, and exits when the work ends.
+
 # December 11 — Keep scheduled runs through account switches
 
 - Scheduled Claude and Codex runs continue in the same conversation after an account switch, without repeating their task. History records the resumed provider’s outcome. If no account is available or resume fails, the stopped run is marked failed.
