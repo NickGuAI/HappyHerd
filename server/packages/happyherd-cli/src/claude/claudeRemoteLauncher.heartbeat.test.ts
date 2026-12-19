@@ -809,7 +809,10 @@ describe('claudeRemoteLauncher heartbeat receipt', () => {
             message: expect.stringContaining('requested interactive permission'),
         });
     });
-    it.each(['different-mode', 'isolated'] as const)('defers first %s batch from restored query with its attachment intact', async (boundary) => {
+    it.each([
+        ['different-mode', false], ['isolated', false],
+        ['different-mode', true], ['isolated', true],
+    ] as const)('defers first %s batch from restored query with its attachment intact (one-shot: %s)', async (boundary, oneShot) => {
         const savedMode: EnhancedMode = { permissionMode: 'default', model: 'saved' };
         const batchMode: EnhancedMode = boundary === 'different-mode'
             ? { permissionMode: 'default', model: 'changed' } : savedMode;
@@ -817,6 +820,7 @@ describe('claudeRemoteLauncher heartbeat receipt', () => {
         const image = { name: 'image.png', mimeType: 'image/png', data: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1]) };
         if (boundary === 'isolated') queue.pushIsolated('inspect', batchMode, [image], 'batch-id');
         else queue.push('inspect', batchMode, [image], 'batch-id');
+        if (oneShot) queue.close();
         let calls = 0;
         mocks.claudeRemote.mockImplementation(async (options: any) => {
             calls++;

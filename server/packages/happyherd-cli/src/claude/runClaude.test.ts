@@ -8,6 +8,7 @@ const {
     mockApiClientCreate,
     mockCreateSessionScanner,
     mockLoop,
+    mockClaudeRemote,
     mockNotifyDaemonSessionStarted,
     mockSetDaemonSessionRegistrationSnapshot,
     mockReadSettings,
@@ -18,6 +19,7 @@ const {
     mockApiClientCreate: vi.fn(),
     mockCreateSessionScanner: vi.fn(),
     mockLoop: vi.fn(),
+    mockClaudeRemote: vi.fn(),
     mockNotifyDaemonSessionStarted: vi.fn(),
     mockSetDaemonSessionRegistrationSnapshot: vi.fn(),
     mockReadSettings: vi.fn(),
@@ -95,7 +97,42 @@ vi.mock('@/claude/claudeLocal', () => ({
     claudeLocal: vi.fn(),
 }));
 
+vi.mock('./claudeRemote', () => ({
+    claudeRemote: mockClaudeRemote,
+    ClaudeRequiredResumeError: class extends Error {},
+}));
+vi.mock('ink', () => ({ render: vi.fn() }));
+vi.mock('@/ui/ink/messageBuffer', () => ({
+    MessageBuffer: class { addMessage = vi.fn(); clear = vi.fn(); },
+}));
+vi.mock('@/ui/ink/RemoteModeDisplay', () => ({ RemoteModeDisplay: () => null }));
+vi.mock('@/ui/messageFormatterInk', () => ({ formatClaudeMessageForInk: vi.fn() }));
+vi.mock('./utils/permissionHandler', () => ({
+    PermissionHandler: class {
+        reset = vi.fn();
+        setOnPermissionRequest = vi.fn();
+        getResponseLookup = vi.fn(() => new Map());
+        handleToolCall = vi.fn();
+        isAborted = vi.fn(() => false);
+        handleModeChange = vi.fn();
+        setPermissionModeUpdater = vi.fn();
+        clearPermissionModeUpdater = vi.fn();
+        getResponseForToolUseId = vi.fn();
+    },
+}));
+vi.mock('./utils/OutgoingMessageQueue', () => ({
+    OutgoingMessageQueue: class {
+        enqueue = vi.fn();
+        releaseToolCall = vi.fn();
+        flush = vi.fn(async () => undefined);
+        destroy = vi.fn();
+    },
+}));
+vi.mock('@/utils/terminalStdinCleanup', () => ({ cleanupStdinAfterInk: vi.fn(async () => undefined) }));
+
 import { runClaude, type StartOptions } from './runClaude';
+import { claudeRemoteLauncher } from './claudeRemoteLauncher';
+import { sessionTaskSettings } from '@/api/sessionTaskSettings';
 import { mergeUsageLimits } from './utils/usageLimits';
 
 const automationTemporaryDirectories: string[] = [];
@@ -1528,6 +1565,82 @@ describe('runClaude remote JSONL scanner', () => {
             status,
             message,
         });
+        expect(harness.sessionClient.sendSessionDeath).toHaveBeenCalledOnce();
+        expect(harness.sessionClient.close).toHaveBeenCalledOnce();
+    });
+
+    it.each(['completed', 'failed'] as const)('runs a queued account-switch continuation through the Claude launcher and records %s', async (status) => {
+        const bootstrap = await installAutomationBootstrap(null);
+        vi.stubEnv('HAPPYHERD_RECONNECT_SESSION_ID', 'happyherd-session-1');
+        vi.stubEnv('HAPPYHERD_RECONNECT_ENCRYPTION_KEY', Buffer.alloc(32).toString('base64'));
+        vi.stubEnv('HAPPYHERD_RECONNECT_ENCRYPTION_VARIANT', 'legacy');
+        vi.stubEnv('HAPPYHERD_ROTATION_RESUME_ID', 'claude-session-1');
+        vi.stubEnv('HAPPYHERD_MACHINE_SESSION_SETTINGS_JSON', JSON.stringify({
+            provider: 'claude', model: null, effort: null, permission: 'bypassPermissions',
+        }));
+        const harness = await startRemoteRunClaudeHarness();
+        const queue = harness.loopOptions.messageQueue;
+        const restored = createDeferred<void>();
+        const submitted: string[] = [];
+        const failure = 'Provider failed after continuing.';
+        mockClaudeRemote.mockImplementation(async (options) => {
+            if (options.nativeResume) {
+                await options.nativeResume.onRestored();
+                restored.resolve();
+            }
+            const message = await options.nextMessage();
+            if (!message) return;
+            expect(message.queueMessageIds).toEqual(['rotation-incident-continue']);
+            expect(queue.getQueueState()).toEqual({
+                pendingMessageIds: ['rotation-incident-continue'], currentMessageIds: [],
+            });
+            submitted.push(message.message);
+            await options.onMessageHandoff(message);
+            expect(queue.getQueueState()).toEqual({
+                pendingMessageIds: [], currentMessageIds: ['rotation-incident-continue'],
+            });
+            options.onMessage({
+                type: 'result', uuid: 'continued-provider-result', session_id: 'claude-session-1',
+                subtype: status === 'completed' ? 'success' : 'error_during_execution',
+                is_error: status === 'failed', errors: status === 'failed' ? [failure] : [],
+            });
+            await options.onReady(status);
+            expect(await options.nextMessage()).toBeNull();
+        });
+        const launch = claudeRemoteLauncher({
+            sessionId: 'claude-session-1', requiredSessionId: 'claude-session-1',
+            nativeResume: harness.loopOptions.nativeResume,
+            path: '/srv/app', logPath: '/tmp/claude.log', allowedTools: [], mcpServers: {},
+            hookSettingsPath: '/tmp/settings', hookSettingsPort: 43219, jsRuntime: 'node', queue,
+            client: { ...harness.sessionClient, closeClaudeSessionTurn: vi.fn() },
+            api: { push: () => ({ sendSessionNotification: vi.fn() }) },
+            onAbort: vi.fn(), onSessionFound: vi.fn(), onThinkingChange: vi.fn(),
+            clearSessionId: vi.fn(), consumeOneTimeFlags: vi.fn(),
+        } as any, { onProviderResult: harness.loopOptions.onProviderResult, unattended: true });
+        await restored.promise;
+        const receive = harness.sessionClient.onUserMessage.mock.calls[0][0];
+        // postSessionTask attaches the current saved settings to the daemon's
+        // queued continuation. Ambient effort resets to the provider default.
+        const launchMetadata = mockNotifyDaemonSessionStarted.mock.calls.at(-1)![1];
+        await receive({
+            content: { text: 'continue' }, localKey: 'rotation-incident-continue',
+            meta: {
+                deliveryMode: 'queue', queueMessageId: 'rotation-incident-continue',
+                ...sessionTaskSettings(launchMetadata),
+            },
+        });
+        await expect(launch).resolves.toBe('exit');
+        // Always finish the outer run, including on the unfixed regression path.
+        const actualOutcome = submitted.length ? status : 'failed';
+        await harness.finish(actualOutcome === 'failed' ? 1 : 0);
+
+        expect(submitted).toEqual(['continue']);
+        expect(mockClaudeRemote).toHaveBeenCalledTimes(2);
+        expect(harness.sessionClient.getMetadata().automationProviderOutcome).toMatchObject({
+            automationId: bootstrap.automationId, runId: bootstrap.runId,
+            status, message: status === 'failed' ? failure : null,
+        });
+        expect(queue.getQueueState()).toEqual({ pendingMessageIds: [], currentMessageIds: [] });
         expect(harness.sessionClient.sendSessionDeath).toHaveBeenCalledOnce();
         expect(harness.sessionClient.close).toHaveBeenCalledOnce();
     });
