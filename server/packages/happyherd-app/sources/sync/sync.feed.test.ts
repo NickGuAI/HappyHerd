@@ -39,7 +39,6 @@ vi.mock('@/sync/projects', () => ({ decryptProjectRecord: vi.fn(), loadProjectAv
 vi.mock('@/sync/sessionAvatars', () => ({ loadSessionAvatar: vi.fn(async () => null) }));
 vi.mock('@/config', () => ({ config: {} }));
 vi.mock('@/log', () => ({ log: { log: vi.fn() } }));
-vi.mock('@/track', () => ({ tracking: null }));
 vi.mock('@/modal', () => ({ Modal: {} }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
 vi.mock('@/encryption/blob', () => ({}));

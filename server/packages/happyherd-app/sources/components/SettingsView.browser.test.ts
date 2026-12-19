@@ -143,7 +143,6 @@ const virtualModules: Record<string, string> = {
         };
         export const t = (key) => labels[key] ?? key;
     `,
-    '@/track': `export const trackPaywallButtonClicked = () => {}; export const trackWhatsNewClicked = () => {};`,
     '@/utils/machineUtils': `export const isMachineOnline = () => true;`,
 };
 

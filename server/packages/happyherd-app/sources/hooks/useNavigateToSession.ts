@@ -4,7 +4,6 @@ import { useCallback } from 'react';
 import { Platform } from 'react-native';
 import { storage } from '@/sync/storage';
 import { sync } from '@/sync/sync';
-import { trackSessionSwitched } from '@/track';
 import { perfMark } from '@/utils/perfLog';
 import { isRunningOnMac } from '@/utils/platform';
 import { useHerdPhoneShell } from '@/components/herd/shell/phoneShell';
@@ -40,10 +39,6 @@ export function prefetchSession(router: Router, sessionId: string) {
 
 export function navigateToSession(router: Router, sessionId: string) {
     perfMark(`session-open:${sessionId}`);
-    const session = storage.getState().sessions[sessionId];
-    if (session) {
-        trackSessionSwitched(session);
-    }
 
     if (Platform.OS === 'web') {
         // Web has no screen recycling: @react-navigation/native-stack keeps

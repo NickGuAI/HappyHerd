@@ -88,7 +88,6 @@ const virtualModules: Record<string, string> = {
     '@/sync/serverConfig': `export const getServerInfo = () => ({ isCustom: false }); export const getServerUrl = () => location.origin;`,
     '@/components/AnimatedOverlay': `export const AnimatedBlurBackdrop = () => null;`,
     '@/modal/components/CustomModal': `export const CustomModal = () => null;`,
-    '@/track': `export const trackAccountCreated = () => { globalThis.__ACCOUNT_CREATED__ = true; }; export const trackAccountRestored = () => {};`,
     '@/text': `
         import en from '@/text/locales/en.json'; import cn from '@/text/locales/cn.json'; import de from '@/text/locales/de.json';
         const catalog = ({ en, cn, de })[globalThis.__LANDING_LOCALE__] ?? en;
@@ -307,7 +306,7 @@ describe('KILV signed-out routes browser journeys', () => {
         await pending!.fulfill({ json: { token: 'fixture-token' } });
         record({ event: 'auth-route-fulfilled' });
         phase('create-completion', 'page.waitForFunction');
-        await page.waitForFunction(() => (window as any).__ACCOUNT_CREATED__ === true);
+        await page.waitForFunction(() => (window as any).__LOGIN_METHOD__ === 'new-account');
         phase('create-login-method', 'page.evaluate');
         expect(await page.evaluate(() => (window as any).__LOGIN_METHOD__)).toBe('new-account');
         expect(errors).toEqual([]);
@@ -380,7 +379,7 @@ describe('KILV signed-out routes browser journeys', () => {
         await message.waitFor();
         expect(await page.getByText('private-server-diagnostic', { exact: false }).count()).toBe(0);
         expect(await page.getByText('private-token-do-not-display', { exact: false }).count()).toBe(0);
-        expect(await page.evaluate(() => (window as any).__ACCOUNT_CREATED__)).toBeUndefined();
+        expect(await page.evaluate(() => (window as any).__LOGIN_METHOD__)).toBeUndefined();
 
         await retry.click();
         await message.waitFor({ state: 'hidden' });
@@ -391,8 +390,7 @@ describe('KILV signed-out routes browser journeys', () => {
         expect(requests).toHaveLength(3);
         await requests[2].fulfill({ json: { token: 'fixture-token' } });
         await page.getByTestId('authenticated-destination').waitFor();
-        await expect.poll(() => page.evaluate(() => (window as any).__ACCOUNT_CREATED__)).toBe(true);
-        expect(await page.evaluate(() => (window as any).__LOGIN_METHOD__)).toBe('new-account');
+        await expect.poll(() => page.evaluate(() => (window as any).__LOGIN_METHOD__)).toBe('new-account');
         expect(await create.count()).toBe(0);
         expect(await message.count()).toBe(0);
         expect(errors).toEqual([]);

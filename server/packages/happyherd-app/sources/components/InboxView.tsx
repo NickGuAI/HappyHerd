@@ -13,7 +13,6 @@ import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { useAcceptedFriends, useFriendRequests, useRequestedFriends, useFeedItems, useFeedLoaded, useFriendsLoaded, useRealtimeStatus } from '@/sync/storage';
 import { UserCard } from '@/components/UserCard';
 import { t } from '@/text';
-import { trackFriendsSearch, trackFriendsProfileView } from '@/track';
 import { HerdItemGroup as ItemGroup } from '@/components/herd/pages/HerdList';
 import { UpdateBanner } from './UpdateBanner';
 import { Typography } from '@/constants/Typography';
@@ -116,7 +115,6 @@ function HeaderRightTablet({ done }: { done: React.ReactNode }) {
                 accessibilityRole="button"
                 accessibilityLabel={t('friends.findFriends')}
                 onPress={() => {
-                    trackFriendsSearch();
                     router.push('/friends/search');
                 }}
                 hitSlop={15}
@@ -183,7 +181,6 @@ function InboxTop() {
                                     icon="person-add-outline"
                                     label={t('friends.findFriends')}
                                     onPress={() => {
-                                        trackFriendsSearch();
                                         router.push('/friends/search');
                                     }}
                                 />
@@ -297,7 +294,6 @@ export const InboxView = React.memo(({ topContentInset = 0, bottomContentInset =
                                     key={friend.id}
                                     user={friend}
                                     onPress={() => {
-                                        trackFriendsProfileView();
                                         router.push(`/user/${friend.id}`);
                                     }}
                                 />
@@ -314,7 +310,6 @@ export const InboxView = React.memo(({ topContentInset = 0, bottomContentInset =
                                     key={friend.id}
                                     user={friend}
                                     onPress={() => {
-                                        trackFriendsProfileView();
                                         router.push(`/user/${friend.id}`);
                                     }}
                                 />
@@ -331,7 +326,6 @@ export const InboxView = React.memo(({ topContentInset = 0, bottomContentInset =
                                     key={friend.id}
                                     user={friend}
                                     onPress={() => {
-                                        trackFriendsProfileView();
                                         router.push(`/user/${friend.id}`);
                                     }}
                                 />
