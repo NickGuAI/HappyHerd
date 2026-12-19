@@ -693,7 +693,6 @@ vi.mock('@/text', () => ({
         return key;
     },
 }));
-vi.mock('@/track', () => ({ tracking: null }));
 vi.mock('@/components/navigation/headerMetrics', () => ({ MOBILE_GLASS_HEADER_HEIGHT: 48 }));
 
 import { SessionView } from './SessionView';

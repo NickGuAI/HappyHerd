@@ -950,3 +950,4 @@ ISSUE_519_ROTATION_PROVIDER_IDENTITY	code-ready	test(automations): verify run id
 ISSUE_519_ROTATION_CONTINUATION	code-ready	fix(automations): continue every successful one-shot resume	server/packages/happyherd-cli/src/daemon/run.resume.test.ts
 ISSUE_519_QUEUED_CONTINUATION	code-ready	fix(claude): drain deferred one-shot continuations before exit	server/packages/happyherd-cli/src/claude/claudeRemoteLauncher.ts
 ISSUE_519_CONTINUATION_GOLDENS	code-ready	test(changelog): refresh queued continuation release note baselines	docs/acceptance/issue-287/golden/production-changelog-latest-entries-light-390.png
+ISSUE_523_REMOVE_USAGE_TRACKING	code-ready	fix(privacy): remove usage tracking from the apps	server/packages/happyherd-app/sources/sync/settings.spec.ts

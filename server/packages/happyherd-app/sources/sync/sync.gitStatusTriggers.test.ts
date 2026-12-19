@@ -49,7 +49,6 @@ vi.mock('@/sync/sessionAvatars', () => ({ loadSessionAvatar: vi.fn(async () => n
 vi.mock('@/sync/typesRaw', () => ({ normalizeRawMessage: (_id: string, _localId: string, _time: number, content: unknown) => content }));
 vi.mock('@/config', () => ({ config: {} }));
 vi.mock('@/log', () => ({ log: { log: vi.fn() } }));
-vi.mock('@/track', () => ({ tracking: null }));
 vi.mock('@/modal', () => ({ Modal: {} }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
 vi.mock('@/encryption/blob', () => ({}));

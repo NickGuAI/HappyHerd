@@ -39,7 +39,6 @@ const virtualModules: Record<string, string> = {
     '@/components/Avatar': `export const Avatar = () => null;`,
     '@/components/UpdateBanner': `export const UpdateBanner = () => null;`,
     '@/components/VoiceAssistantStatusBar': `export const VoiceAssistantStatusBar = () => null;`,
-    '@/track': `export const trackFriendsSearch = () => {}; export const trackFriendsProfileView = () => {};`,
     '@/hooks/useUpdates': `export const useUpdates = () => ({ updateAvailable: false });`,
     '@/hooks/useChangelog': `export const useChangelog = () => ({ hasUnread: false });`,
     '@/sync/sync': `export const sync = { getCredentials: () => ({ token: 'inbox-fixture-token' }) };`,

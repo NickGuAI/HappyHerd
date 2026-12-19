@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 // Production component evidence with native host stubs, not a device journey.
 const state = vi.hoisted(() => ({
     os: 'ios', authenticated: false,
-    token: vi.fn(), login: vi.fn(), random: vi.fn(), alert: vi.fn(), created: vi.fn(),
+    token: vi.fn(), login: vi.fn(), random: vi.fn(), alert: vi.fn(),
 }));
 vi.mock('react-native', async () => {
     const ReactModule = await import('react');
@@ -32,7 +32,6 @@ vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ b
 vi.mock('expo-crypto', () => ({ getRandomBytesAsync: state.random }));
 vi.mock('@/auth/authGetToken', () => ({ authGetToken: state.token }));
 vi.mock('@/auth/AuthContext', () => ({ useAuth: () => ({ isAuthenticated: state.authenticated, login: state.login }) }));
-vi.mock('@/track', () => ({ trackAccountCreated: state.created, trackAccountRestored: vi.fn() }));
 vi.mock('@/components/HomeHeader', () => ({ HomeHeaderNotAuth: () => null }));
 vi.mock('@/components/herd/pages/HerdLanding', () => ({ HerdLanding: () => null }));
 vi.mock('@/components/herd/mobile/PhoneHomeRoute', () => ({ PhoneHomeRoute: () => React.createElement('AuthenticatedPhoneHome') }));
@@ -59,7 +58,7 @@ afterAll(() => vi.restoreAllMocks());
 afterEach(() => { if (renderer) act(() => renderer.unmount()); renderer = undefined; });
 beforeEach(() => {
     state.authenticated = false;
-    for (const mock of [state.token, state.login, state.random, state.alert, state.created]) mock.mockReset();
+    for (const mock of [state.token, state.login, state.random, state.alert]) mock.mockReset();
     state.random.mockResolvedValue(new Uint8Array(32).fill(7));
     state.login.mockImplementation(async () => { state.authenticated = true; });
 });
@@ -98,7 +97,6 @@ describe.each(['ios', 'android'])('shared welcome native components (%s)', (os) 
         await act(async () => { first.reject(new Error('HTTP 503 private-server-diagnostic')); });
         expectIdle();
         expect(state.login).not.toHaveBeenCalled();
-        expect(state.created).not.toHaveBeenCalled();
         expect(state.alert).toHaveBeenCalledTimes(1);
         const [title, message, buttons] = state.alert.mock.calls[0];
         expect(title).toBe('common.error');
@@ -113,7 +111,6 @@ describe.each(['ios', 'android'])('shared welcome native components (%s)', (os) 
         expect(createButton().props.accessibilityState).toEqual({ disabled: true, busy: true });
         await act(async () => { retry.resolve('fixture-token'); });
         expect(state.login).toHaveBeenCalledExactlyOnceWith('fixture-token', Buffer.from(new Uint8Array(32).fill(7)).toString('base64url'), 'new-account');
-        expect(state.created).toHaveBeenCalledTimes(1);
         expect(state.alert).toHaveBeenCalledTimes(1);
         await act(async () => { renderer!.update(React.createElement(Home)); });
         expect(renderer!.root.findAllByType('AuthenticatedPhoneHome')).toHaveLength(1);
@@ -132,14 +129,12 @@ describe.each(['ios', 'android'])('shared welcome native components (%s)', (os) 
         expect(state.alert).toHaveBeenCalledTimes(1);
         expect(state.alert.mock.calls[0].slice(0, 2)).toEqual(['common.error', 'welcome.accountCreationFailed']);
         expect(state.login).not.toHaveBeenCalled();
-        expect(state.created).not.toHaveBeenCalled();
         expect(state.token).toHaveBeenCalledTimes(failure === 'entropy-rejection' ? 0 : 1);
         const retry = state.alert.mock.calls[0][2].find((button: any) => button.text === 'common.retry');
         await act(async () => { retry.onPress(); });
         expect(state.login).toHaveBeenCalledExactlyOnceWith(
             'fixture-token', Buffer.from(new Uint8Array(32).fill(7)).toString('base64url'), 'new-account',
         );
-        expect(state.created).toHaveBeenCalledTimes(1);
         expect(state.alert).toHaveBeenCalledTimes(1);
     });
 
@@ -155,9 +150,7 @@ describe.each(['ios', 'android'])('shared welcome native components (%s)', (os) 
         await act(async () => { createButton().props.onPress(); });
         expectIdle();
         expect(state.alert).toHaveBeenCalledTimes(2);
-        expect(state.created).not.toHaveBeenCalled();
         await act(async () => { createButton().props.onPress(); });
         expect(state.login).toHaveBeenCalledTimes(2);
-        expect(state.created).toHaveBeenCalledTimes(1);
     });
 });

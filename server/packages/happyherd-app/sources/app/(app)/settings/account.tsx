@@ -9,10 +9,9 @@ import { ItemGroup } from '@/components/ItemGroup';
 import { ItemList } from '@/components/ItemList';
 import { Modal } from '@/modal';
 import { t } from '@/text';
-import { useSettingMutable, useProfile } from '@/sync/storage';
+import { useProfile } from '@/sync/storage';
 import { sync } from '@/sync/sync';
 import { useUnistyles } from 'react-native-unistyles';
-import { Switch } from '@/components/Switch';
 import { useConnectAccount } from '@/hooks/useConnectAccount';
 import { getDisplayName } from '@/sync/profile';
 import { Image } from 'expo-image';
@@ -105,7 +104,6 @@ const AccountSettingsScreen = React.memo(() => {
     const { theme } = useUnistyles();
     const auth = useAuth();
     const router = useRouter();
-    const [analyticsOptOut, setAnalyticsOptOut] = useSettingMutable('analyticsOptOut');
     const { connectAccount, connectWithUrl, isLoading: isConnecting } = useConnectAccount();
     const profile = useProfile();
     const currentPushDevice = useMemo(() => getCurrentPushDeviceMetadata(), []);
@@ -466,29 +464,6 @@ const AccountSettingsScreen = React.memo(() => {
                             showChevron={false}
                         />
                     )}
-                </ItemGroup>
-
-                {/* Analytics Section */}
-                <ItemGroup
-                    title={t('settingsAccount.privacy')}
-                    footer={t('settingsAccount.privacyDescription')}
-                >
-                    <Item
-                        title={t('settingsAccount.analytics')}
-                        subtitle={analyticsOptOut ? t('settingsAccount.analyticsDisabled') : t('settingsAccount.analyticsEnabled')}
-                        rightElement={
-                            <Switch
-                                value={!analyticsOptOut}
-                                onValueChange={(value) => {
-                                    const optOut = !value;
-                                    setAnalyticsOptOut(optOut);
-                                }}
-                                trackColor={{ false: theme.colors.switch.track.inactive, true: theme.colors.switch.track.active }}
-                                thumbColor={theme.colors.switch.thumb.active}
-                            />
-                        }
-                        showChevron={false}
-                    />
                 </ItemGroup>
 
                 <ItemGroup

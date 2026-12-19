@@ -29,7 +29,7 @@ docker_args=(
     --env PUBLIC_URL="$HAPPYHERD_PUBLIC_URL"
     --env HANDY_MASTER_SECRET="$master_secret"
     --env HAPPYHERD_HOME_DIR=/happyherd-cli
-    --env "HAPPYHERD_INJECT_HTML_CONFIG={\"serverUrl\":\"$HAPPYHERD_PUBLIC_URL\",\"disableAnalytics\":true}"
+    --env "HAPPYHERD_INJECT_HTML_CONFIG={\"serverUrl\":\"$HAPPYHERD_PUBLIC_URL\"}"
 )
 
 if [[ -n "${HAPPYHERD_OPENAI_API_KEY_FILE:-}" ]]; then

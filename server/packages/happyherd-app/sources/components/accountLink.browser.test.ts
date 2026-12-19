@@ -107,7 +107,6 @@ const modules: Record<string, string> = {
     `,
     '@/components/Avatar': `export const Avatar = () => null;`,
     '@/components/AnimatedOverlay': `export const AnimatedBlurBackdrop = () => null;`,
-    '@/track': `export const trackWhatsNewClicked = () => {};`,
     '@/text': `import en from '@/text/locales/en.json'; export const t = key => key.split('.').reduce((value, part) => value?.[part], en) ?? key;`,
     'unused-custom-modal': `export const CustomModal = () => null;`,
 };
