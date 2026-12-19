@@ -47,7 +47,6 @@ vi.mock('expo-router', async () => {
 });
 vi.mock('@/components/layout', () => ({ layout: { maxWidth: 800 } }));
 vi.mock('@/sync/storage', () => ({ useSetting: () => true }));
-vi.mock('@/track', () => ({ trackWhatsNewClicked: vi.fn() }));
 vi.mock('@/auth/AuthContext', () => ({ useAuth: () => ({ credentials: { token: 'usage-fixture' } }) }));
 vi.mock('@/sync/apiUsage', () => ({
     getUsageForPeriod: state.getUsage,

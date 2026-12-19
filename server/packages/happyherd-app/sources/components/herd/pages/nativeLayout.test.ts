@@ -20,7 +20,6 @@ vi.mock('@/constants/Typography', () => ({ Typography: { default: () => ({}), mo
 vi.mock('@/components/layout', () => ({ layout: { maxWidth: 960 } }));
 vi.mock('@/sync/storage', () => ({ useSetting: () => false }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
-vi.mock('@/track', () => ({ trackWhatsNewClicked: vi.fn() }));
 import { SettingsFrame, useSettingsFrameVisible } from './SettingsFrame';
 import { useHerdWideLayout } from './HerdPage';
 

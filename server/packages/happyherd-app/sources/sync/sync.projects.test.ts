@@ -41,7 +41,6 @@ vi.mock('./typesRaw', () => ({}));
 vi.mock('./settings', () => ({ applySettings: vi.fn() }));
 vi.mock('./profile', () => ({}));
 vi.mock('./persistence', () => ({ loadPendingSettings: () => ({}) }));
-vi.mock('@/track', () => ({}));
 vi.mock('@/utils/parseToken', () => ({}));
 vi.mock('./revenueCat', () => ({}));
 vi.mock('./serverConfig', () => ({}));

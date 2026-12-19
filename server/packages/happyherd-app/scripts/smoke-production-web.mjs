@@ -47,7 +47,7 @@ const server = createServer(async (request, response) => {
 
         if (filePath === indexPath) {
             const html = await readFile(indexPath, 'utf8');
-            const config = `<script>window.__HAPPYHERD_CONFIG__ = ${JSON.stringify({ serverUrl: origin, disableAnalytics: true })};</script>`;
+            const config = `<script>window.__HAPPYHERD_CONFIG__ = ${JSON.stringify({ serverUrl: origin })};</script>`;
             response.end(html.replace(/<head[^>]*>/i, (head) => `${head}\n${config}`));
             return;
         }

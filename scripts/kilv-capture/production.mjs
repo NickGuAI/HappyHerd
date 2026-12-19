@@ -25,7 +25,7 @@ const server=createServer(async(req,res)=>{
       // Finished entry animations retain a different raster path. Golden
       // changelog captures must prevent that effect before the first paint.
       const motion=process.env.KILV_GOLDEN && url.pathname==='/changelog' ? '<style>.herd-rise-sm{animation:none!important}</style>' : '';
-      res.end(index.replace(/<head[^>]*>/i,head=>head+motion+`<script>window.__HAPPYHERD_CONFIG__=${JSON.stringify({serverUrl:origin,disableAnalytics:true})}</script>`));
+      res.end(index.replace(/<head[^>]*>/i,head=>head+motion+`<script>window.__HAPPYHERD_CONFIG__=${JSON.stringify({serverUrl:origin})}</script>`));
     }
     else createReadStream(file).pipe(res);
   }catch{res.writeHead(404);res.end();}

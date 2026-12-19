@@ -37,7 +37,6 @@ const virtualModules: Record<string, string> = {
             (text, [name, value]) => text.replaceAll('{' + name + '}', String(value)), key.split('.').reduce((value, part) => value?.[part], en) ?? key);
     `,
     '@/sync/storage': `export const useSetting = () => true;`,
-    '@/track': `export const trackWhatsNewClicked = () => {};`,
     '@/components/layout': `export const layout = { maxWidth: 800, headerMaxWidth: 800 };`,
     '@/utils/platform': `export const isRunningOnMac = () => false;`,
     '@/utils/responsive': `export const useHeaderHeight = () => 56; export const useIsTablet = () => false; export const getDeviceType = () => 'phone';`,

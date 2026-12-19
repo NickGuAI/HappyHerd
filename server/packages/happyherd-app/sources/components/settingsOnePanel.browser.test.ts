@@ -187,7 +187,6 @@ const virtualModules: Record<string, string> = {
             return Object.entries(params).reduce((value, [name, replacement]) => value.replaceAll('{' + name + '}', String(replacement)), text);
         };
     `,
-    '@/track': `export const trackPaywallButtonClicked = () => {}; export const trackWhatsNewClicked = () => {};`,
 };
 
 const fixturePlugin: Plugin = {
