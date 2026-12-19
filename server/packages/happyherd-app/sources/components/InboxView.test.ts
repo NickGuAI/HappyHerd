@@ -66,7 +66,6 @@ vi.mock('./VoiceAssistantStatusBar', () => ({ VoiceAssistantStatusBar: () => nul
 vi.mock('./Avatar', () => ({ Avatar: () => null }));
 vi.mock('@/components/layout', () => ({ layout: { maxWidth: 800 } }));
 vi.mock('@/utils/responsive', () => ({ useIsTablet: () => testState.tablet }));
-vi.mock('@/track', () => ({ trackFriendsSearch: () => {}, trackFriendsProfileView: () => {} }));
 vi.mock('@/constants/Typography', () => ({ Typography: { default: () => ({}), mono: () => ({}) } }));
 vi.mock('@/sync/storage', () => ({
     useAcceptedFriends: () => [],

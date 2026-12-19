@@ -20,7 +20,7 @@ const criticalSurfaces = [
     { id: 'session', route: '/session/[id]', keys: ['session.inputPlaceholder', 'status.online'] },
     { id: 'workspace', route: '/workspace', keys: ['workspace.title', 'workspace.searchPlaceholder'] },
     { id: 'automations', route: '/automations', keys: ['happyHerd.automations.title', 'happyHerd.automations.subtitle'] },
-    { id: 'account', route: '/settings/account', keys: ['settingsAccount.accountInformation', 'settingsAccount.analytics'] },
+    { id: 'account', route: '/settings/account', keys: ['settingsAccount.accountInformation', 'settingsAccount.logout'] },
     { id: 'credentials', route: '/settings/credentials', keys: ['settingsCredentials.title', 'settingsCredentials.subtitle'] },
     { id: 'composer', owner: 'sources/components/AgentInput.tsx', keys: ['session.inputPlaceholder', 'happyHerd.composer.queueMessage'] },
 ];

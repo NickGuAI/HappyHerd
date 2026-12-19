@@ -115,7 +115,6 @@ export async function handleServerCommand(args: string[]): Promise<void> {
     if (staticDir) env.HAPPY_STATIC_DIR = staticDir;
     env.HAPPY_INJECT_HTML_CONFIG = JSON.stringify({
         serverUrl,
-        disableAnalytics: true,
     });
 
     // Prepared packages declare their shipped engine so Prisma does not select

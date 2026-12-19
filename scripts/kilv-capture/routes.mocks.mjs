@@ -38,7 +38,6 @@ export const virtualModules = {
  `,
  '@/sync/sync': `export const sync={refreshProfile:async()=>{},refreshMachines:async()=>{},refreshSessions:async()=>{},refreshArtifacts:async()=>{},fetchArtifact:async()=>{},loadArtifact:async()=>{},updateArtifact:async()=>{},createArtifact:async()=>({id:'fixture'}),getCredentials:()=>({token:'fixture'}),getSync:()=>({invalidate(){}}),getPurchases:()=>({}),applySettings(){}};`,
  '@/modal': `export const Modal={alert(){},confirm:async()=>false,prompt:async()=>null,show(){},hide(){}};`,
- '@/track': `export const trackFriendsConnect=()=>{};export const trackFriendsSearch=()=>{};export const trackFriendsProfileView=()=>{};export const trackPaywallButtonClicked=()=>{};export const trackWhatsNewClicked=()=>{};export const track=()=>{};`,
  '@/sync/apiFriends': `const user={id:'fixture-id',firstName:'Robin',lastName:'Chen',username:'robin-review',avatar:null,bio:'Building thoughtful interfaces',status:'friend',relationship:'friend',github:{login:'robin-review'}};export const searchUsersByUsername=async()=>[user,{...user,id:'new-friend',firstName:'Morgan',lastName:'Lee',username:'morgan-review',status:'none',relationship:'none'}];export const getUserProfile=async()=>user;export const sendFriendRequest=async()=>user;export const removeFriend=async()=>{};`,
  '@/sync/apiArtifacts': `export const deleteArtifact=async()=>{};`,
  '@/sync/apiGithub': `export const disconnectGitHub=async()=>{};export const getGitHubOAuthParams=async()=>({url:'https://example.invalid/oauth'});`,

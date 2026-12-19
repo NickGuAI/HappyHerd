@@ -23,7 +23,6 @@ vi.mock('@/auth/AuthContext', () => ({ useAuth: () => ({ isAuthenticated: state.
 vi.mock('@/auth/authGetToken', () => ({ authGetToken: vi.fn() }));
 vi.mock('@/auth/accountKeyLifecycle', () => ({ accountAccessRoutes: {} }));
 vi.mock('@/encryption/base64', () => ({ encodeBase64: vi.fn() }));
-vi.mock('@/track', () => ({ trackAccountCreated: vi.fn(), trackAccountRestored: vi.fn() }));
 vi.mock('@/constants/Typography', () => ({ Typography: { default: () => ({}) } }));
 vi.mock('@/components/RoundButton', () => ({ RoundButton: () => null }));
 vi.mock('@/components/HomeHeader', () => ({ HomeHeaderNotAuth: () => null }));

@@ -12,7 +12,6 @@ import { useMultiClick } from '@/hooks/useMultiClick';
 import { Modal } from '@/modal';
 import { useEntitlement, useLocalSettingMutable } from '@/sync/storage';
 import { sync } from '@/sync/sync';
-import { trackPaywallButtonClicked } from '@/track';
 import { openExternalUrl } from '@/utils/openExternalUrl';
 import { t } from '@/text';
 
@@ -90,7 +89,6 @@ export const SettingsAboutView = React.memo(function SettingsAboutView() {
     };
 
     const handleSubscribe = async () => {
-        trackPaywallButtonClicked('voluntary_support');
         const result = await sync.presentPaywall('voluntary_support');
         if (!result.success) {
             console.error('Failed to present paywall:', result.error);

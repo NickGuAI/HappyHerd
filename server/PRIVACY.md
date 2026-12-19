@@ -1,6 +1,6 @@
 # Privacy Policy for HappyHerd Coder
 
-**Last Updated: October 13, 2026**
+**Last Updated: December 19, 2026**
 
 ## Overview
 
@@ -18,19 +18,14 @@ HappyHerd Coder is committed to protecting your privacy. This policy explains ho
 - **Device IDs**: Anonymous identifiers for device pairing
 - **Session IDs**: Identifiers for your Claude Code terminal sessions
 - **Push Notification Tokens**: Device tokens for sending push notifications via Expo's push notification service
+- **Token Usage**: For each agent reply, the HappyHerd CLI sends the provider, model, token counts and any cost estimate, with the session ID, to the HappyHerd server it connects to, so the Usage page can show them. These records are not end-to-end encrypted, and they are deleted with their session.
 
-### Analytics (PostHog)
-HappyHerd sends app usage events to PostHog to understand feature use and reliability.
-
-- **Pseudonymous ID**: The app initializes analytics with a stable identifier derived from the account secret. PostHog uses it to associate events from the same app account.
-- **Event details**: Events cover account creation or restoration, connection attempts, message sends, session switches, voice-permission responses, paywall and review actions, OTA updates, and friend or GitHub connection actions. Event-specific properties include message source, session-agent value and start source, app and CLI versions, and session ID and timestamps for session switches.
-- **Opt-Out Available**: You can turn analytics off in Settings. When it is off, the app sends no analytics events.
-- **Automatic data**: PostHog may receive standard device and network information with event requests, including the IP address. PostHog can use the IP address to estimate an approximate location.
+### No Usage Analytics
+HappyHerd does not track how you use it. The app and the web app contain no analytics client: they send no usage events, screen views, or device and network details to PostHog or any other analytics or tracking service, and no build setting can turn this on. The HappyHerd CLI and server send no analytics either. Earlier versions could send usage events to PostHog when a build included a PostHog key; that code has been removed, along with the Analytics switch in Settings.
 
 ### Subscription Management (Revenue Cat)
 - **Account ID**: Revenue Cat uses your account ID to manage subscriptions and enable premium features
 - **Backend Integration**: This ID allows us to provide additional features from our backend while maintaining end-to-end encryption for your content
-- **Data Separation**: Purchase analytics sent to PostHog use the pseudonymous analytics ID instead - we cannot match Revenue Cat data with PostHog analytics
 
 ### Voice (Optional)
 When you turn on voice, your device connects to ElevenLabs to provide the voice agent. Native apps use the ElevenLabs SDK with a LiveKit/WebRTC media connection; the web client uses the ElevenLabs web SDK over WebSocket.
@@ -44,7 +39,7 @@ When you turn on voice, your device connects to ElevenLabs to provide the voice 
 ## What We Don't Collect
 - Your actual code or conversation content sent through HappyHerd's encrypted synchronization service (we can't decrypt it). This does not include voice audio or context you choose to send directly to ElevenLabs during an active voice session.
 - Personal information contained in encrypted messages, because we cannot decrypt those messages. If you use voice, ElevenLabs may receive personal information that you include in voice audio or context.
-- HappyHerd does not request precise location for analytics. PostHog may estimate an approximate location from the IP address, as described under "Analytics" above.
+- Usage analytics or your location. HappyHerd sends no usage events to any analytics service and does not ask for your location.
 
 ## How We Use Data
 
@@ -96,7 +91,6 @@ You have the right to:
 We share data with service providers only as needed to provide the features described in this policy:
 
 - **Expo**: push notification delivery
-- **PostHog**: the usage analytics described above
 - **RevenueCat**: subscription management
 - **ElevenLabs**: the optional voice-agent service and voice-usage measurement. On native apps, voice media uses ElevenLabs' LiveKit/WebRTC transport; the web client uses ElevenLabs' WebSocket-based SDK.
 

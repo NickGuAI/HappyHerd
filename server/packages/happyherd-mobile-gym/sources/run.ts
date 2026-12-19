@@ -240,7 +240,7 @@ export async function runStart(runRoot: string, options: { readonly signal?: Abo
         const metroChild = await spawnOwned([expo, 'start', '--dev-client', '--localhost', '--port', String(manifest.metro.port)], app, {
             ...base, APP_ENV: 'development', HAPPYHERD_HARNESS_MODE: '1', EXPO_PUBLIC_HARNESS_MODE: '1',
             EXPO_PUBLIC_SERVER_URL: manifest.server.url, EXPO_PUBLIC_HAPPYHERD_SERVER_URL: manifest.server.url,
-            EXPO_PUBLIC_DISABLE_ANALYTICS: '1', EXPO_PUBLIC_HARNESS_DEV_TOKEN: auth.token,
+            EXPO_PUBLIC_HARNESS_DEV_TOKEN: auth.token,
             EXPO_PUBLIC_HARNESS_DEV_SECRET: auth.secret, NODE_OPTIONS: '--dns-result-order=ipv4first',
         }, manifest.paths.metroLog);
         await waitReady(metroChild, `${manifest.metro.url}/status`, 'metro', options.signal);

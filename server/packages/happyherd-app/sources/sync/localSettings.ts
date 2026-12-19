@@ -8,7 +8,7 @@ export const LocalSettingsSchema = z.object({
     // Developer settings (device-specific)
     debugMode: z.boolean().describe('Enable debug logging'),
     devModeEnabled: z.boolean().describe('Enable developer menu in settings'),
-    voiceUpsellOverride: z.enum(['control', 'show-paywall-before-first-voice-chat', 'voice-onboarding-and-upsell']).nullable().describe('Developer-only local override for the voice-upsell PostHog flag'),
+    voiceUpsellOverride: z.enum(['control', 'show-paywall-before-first-voice-chat', 'voice-onboarding-and-upsell']).nullable().describe('Developer-only local override for the voice-upsell experiment variant'),
     commandPaletteEnabled: z.boolean().describe('Enable CMD+K command palette and the top bar search (web only)'),
     // Marks the one-time move to the palette being on by default (UI overhaul).
     commandPaletteOnByDefault: z.boolean().describe('The command palette default has been applied to this device'),

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "generatedBy": "scripts/generate-ui-surface-inventory.mjs",
-  "sourceFingerprint": "465af8c635c2cf49394de9454101e9fc9f482b9ec3da3f2342c17c188ef5554c",
+  "sourceFingerprint": "70039095f0cce90d949634179e984620d4ddf81379d37fcdbfbdab075129ff75",
   "routeCount": 45,
   "surfaceCount": 349,
   "hardcodedCopyCount": 0,
@@ -678,9 +678,6 @@
         "settings.connectedAccounts",
         "settings.github",
         "settingsAccount.accountInformation",
-        "settingsAccount.analytics",
-        "settingsAccount.analyticsDisabled",
-        "settingsAccount.analyticsEnabled",
         "settingsAccount.anonymousId",
         "settingsAccount.backup",
         "settingsAccount.backupDescription",
@@ -694,8 +691,6 @@
         "settingsAccount.logoutSubtitle",
         "settingsAccount.name",
         "settingsAccount.notAvailable",
-        "settingsAccount.privacy",
-        "settingsAccount.privacyDescription",
         "settingsAccount.profile",
         "settingsAccount.publicId",
         "settingsAccount.secretKey",
@@ -2084,9 +2079,6 @@
         "settings.connectedAccounts",
         "settings.github",
         "settingsAccount.accountInformation",
-        "settingsAccount.analytics",
-        "settingsAccount.analyticsDisabled",
-        "settingsAccount.analyticsEnabled",
         "settingsAccount.anonymousId",
         "settingsAccount.backup",
         "settingsAccount.backupDescription",
@@ -2100,8 +2092,6 @@
         "settingsAccount.logoutSubtitle",
         "settingsAccount.name",
         "settingsAccount.notAvailable",
-        "settingsAccount.privacy",
-        "settingsAccount.privacyDescription",
         "settingsAccount.profile",
         "settingsAccount.publicId",
         "settingsAccount.secretKey",
@@ -8350,7 +8340,7 @@
       "theme": "light",
       "copy": {
         "settingsAccount.accountInformation": "Account Information",
-        "settingsAccount.analytics": "Analytics"
+        "settingsAccount.logout": "Logout"
       }
     },
     {
@@ -8362,7 +8352,7 @@
       "theme": "dark",
       "copy": {
         "settingsAccount.accountInformation": "Account Information",
-        "settingsAccount.analytics": "Analytics"
+        "settingsAccount.logout": "Logout"
       }
     },
     {
@@ -8374,7 +8364,7 @@
       "theme": "light",
       "copy": {
         "settingsAccount.accountInformation": "Account Information",
-        "settingsAccount.analytics": "Analytics"
+        "settingsAccount.logout": "Logout"
       }
     },
     {
@@ -8386,7 +8376,7 @@
       "theme": "dark",
       "copy": {
         "settingsAccount.accountInformation": "Account Information",
-        "settingsAccount.analytics": "Analytics"
+        "settingsAccount.logout": "Logout"
       }
     },
     {
@@ -8398,7 +8388,7 @@
       "theme": "light",
       "copy": {
         "settingsAccount.accountInformation": "账户信息",
-        "settingsAccount.analytics": "分析"
+        "settingsAccount.logout": "登出"
       }
     },
     {
@@ -8410,7 +8400,7 @@
       "theme": "dark",
       "copy": {
         "settingsAccount.accountInformation": "账户信息",
-        "settingsAccount.analytics": "分析"
+        "settingsAccount.logout": "登出"
       }
     },
     {
@@ -8422,7 +8412,7 @@
       "theme": "light",
       "copy": {
         "settingsAccount.accountInformation": "账户信息",
-        "settingsAccount.analytics": "分析"
+        "settingsAccount.logout": "登出"
       }
     },
     {
@@ -8434,7 +8424,7 @@
       "theme": "dark",
       "copy": {
         "settingsAccount.accountInformation": "账户信息",
-        "settingsAccount.analytics": "分析"
+        "settingsAccount.logout": "登出"
       }
     },
     {
@@ -8446,7 +8436,7 @@
       "theme": "light",
       "copy": {
         "settingsAccount.accountInformation": "Kontoinformationen",
-        "settingsAccount.analytics": "Analytik"
+        "settingsAccount.logout": "Abmelden"
       }
     },
     {
@@ -8458,7 +8448,7 @@
       "theme": "dark",
       "copy": {
         "settingsAccount.accountInformation": "Kontoinformationen",
-        "settingsAccount.analytics": "Analytik"
+        "settingsAccount.logout": "Abmelden"
       }
     },
     {
@@ -8470,7 +8460,7 @@
       "theme": "light",
       "copy": {
         "settingsAccount.accountInformation": "Kontoinformationen",
-        "settingsAccount.analytics": "Analytik"
+        "settingsAccount.logout": "Abmelden"
       }
     },
     {
@@ -8482,7 +8472,7 @@
       "theme": "dark",
       "copy": {
         "settingsAccount.accountInformation": "Kontoinformationen",
-        "settingsAccount.analytics": "Analytik"
+        "settingsAccount.logout": "Abmelden"
       }
     },
     {
