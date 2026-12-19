@@ -35,7 +35,6 @@ export const Stack=Object.assign(({children})=>children,{Screen:()=>null});expor
 modules['@react-navigation/native'] += 'export const usePreventRemove=()=>{};';
 modules['react-native-webview'] = 'export const WebView=()=>null;export default WebView;';
 modules['@react-native-masked-view/masked-view'] = `export {default} from '${resolve(repoRoot, 'server/node_modules/@react-native-masked-view/masked-view/js/MaskedView.web.js')}';`;
-modules['@/track'] += 'export const tracking=null;export const trackOtaUpdateAvailable=()=>{};export const trackOtaUpdateApplied=()=>{};';
 modules['@/realtime/RealtimeSession'] = 'export const stopRealtimeSession=async()=>{};export const getCurrentVoiceSessionDurationSeconds=()=>undefined;';
 modules['@/sync/pushRegistration'] = `export const getCurrentExpoPushToken=()=>null;export const getCurrentPushDeviceMetadata=()=>({platform:'web'});export const getPushPermissionInfo=async()=>({status:'unsupported',granted:false,canAskAgain:false});export const requestPushPermissions=async()=>({granted:false});export const removeCurrentPushToken=async()=>{};export const syncPushToken=async()=>{};export const registerPushToken=async()=>{};export const requestPushPermissionOrOpenSettings=async()=>{};export const removePushToken=async()=>{};export const syncCurrentPushToken=async()=>{};`;
 modules['@/encryption/libsodium'] = 'export const decryptBox=()=>null;export const decryptSecretBox=()=>null;export const encryptBox=v=>v;export const encryptSecretBox=v=>v;export const getPublicKeyForBox=v=>v;';

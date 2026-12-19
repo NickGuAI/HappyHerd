@@ -24,7 +24,6 @@ const panels=[
 const opsSource=readFileSync(resolve(appRoot,'sources/sync/ops.ts'),'utf8');
 const opNames=[...opsSource.matchAll(/export (?:async )?function (\w+)/g)].map(x=>x[1]);
 virtualModules['@/sync/ops']=opNames.map(name=>`export const ${name}=async()=>${name==='machineListCommanders'?`({commanders:[{id:'review-commander',name:'Review Commander',description:'Synthetic review commander',path:'/Users/reviewer/AgentContext/review',avatar:null}]})`:'({})'};`).join('\n');
-virtualModules['@/track']+='export const tracking=null;';
 virtualModules['@/hooks/useNewSessionDraft']=`const draft={selectedMachineId:'fixture-id',selectedPath:'/Users/reviewer/Projects/demo',agentType:'claude',permissionMode:null,modelMode:null,effortLevel:null};export const useNewSessionDraft=Object.assign(selector=>selector(draft),{getState:()=>draft});`;
 virtualModules['@/sync/pushRegistration']=`export const getCurrentExpoPushToken=()=>null;export const getCurrentPushDeviceMetadata=()=>({platform:'web'});export const getPushPermissionInfo=async()=>({status:'unsupported',granted:false,canAskAgain:false});export const requestPushPermissions=async()=>({granted:false});export const removeCurrentPushToken=async()=>{};export const syncPushToken=async()=>{};export const registerPushToken=async()=>{};`;
 virtualModules['@/sync/apiUsage']=`export * from '${resolve(appRoot,'sources/sync/apiUsage.ts')}';export const getUsageForPeriod=async()=>({usage:Array.from({length:7},(_,i)=>({timestamp:Math.floor(Date.now()/1000)-(6-i)*86400,tokens:{total:3500+i*400,claude:1800+i*200,codex:1700+i*200},cost:{total:.12+i*.03,claude:.12+i*.03},reportCount:4+i})),coverage:[{provider:'claude',tokens:'reported',cost:'reported',limitations:[],costBasis:['provider-estimate']},{provider:'codex',tokens:'reported',cost:'unavailable',limitations:['cost-not-reported-by-provider'],costBasis:['unavailable']}]});`;
@@ -33,7 +32,6 @@ virtualModules['@/encryption/libsodium.lib']=`export default {};`;
 virtualModules['@react-native-masked-view/masked-view']=`export {default} from '${resolve(repoRoot,'server/node_modules/@react-native-masked-view/masked-view/js/MaskedView.web.js')}';`;
 virtualModules['@react-navigation/native']+='export const usePreventRemove=()=>{};';
 virtualModules['react-native-webview']='export const WebView=()=>null;export default WebView;';
-virtualModules['@/track']+='export const trackOtaUpdateAvailable=()=>{};export const trackOtaUpdateApplied=()=>{};';
 virtualModules['@/sync/storage']+='export const useUser=()=>profile;export const useRealtimeMode=()=>null;';
 virtualModules['@/realtime/RealtimeSession']='export const stopRealtimeSession=async()=>{};export const getCurrentVoiceSessionDurationSeconds=()=>undefined;';
 virtualModules['@/sync/pushRegistration']+='export const requestPushPermissionOrOpenSettings=async()=>{};export const removePushToken=async()=>{};export const syncCurrentPushToken=async()=>{};';
