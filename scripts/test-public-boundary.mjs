@@ -105,15 +105,15 @@ for (const suffix of ['.evil', ',evil']) {
     'operator-specific personal identity',
   ));
 }
-const approvedCompanionUrl = `https://github.com/${approvedRepositoryOwner}/BellOx`;
+const approvedCompanionUrl = `https://github.com/${approvedRepositoryOwner}/Bell-Ox`;
 assert.deepEqual(inspect('README.md', `Read [BellOx](${approvedCompanionUrl}).`), []);
 assert.deepEqual(inspect('README.md', `See ${approvedCompanionUrl}/blob/main/ROADMAP.md.`), []);
 for (const unapprovedCompanionContext of [
   `${approvedCompanionUrl}.evil`,
   `${approvedCompanionUrl}-fork`,
-  `https://raw.githubusercontent.com/${approvedRepositoryOwner}/BellOx/main/README.md`,
-  `https://example.com/${approvedRepositoryOwner}/BellOx`,
-  `Repository: ${approvedRepositoryOwner}/BellOx.`,
+  `https://raw.githubusercontent.com/${approvedRepositoryOwner}/Bell-Ox/main/README.md`,
+  `https://example.com/${approvedRepositoryOwner}/Bell-Ox`,
+  `Repository: ${approvedRepositoryOwner}/Bell-Ox.`,
 ]) {
   assert(inspect('README.md', unapprovedCompanionContext).includes(
     'operator-specific personal identity',

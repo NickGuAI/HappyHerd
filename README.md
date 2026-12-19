@@ -37,7 +37,7 @@ belong to upstream; they are not HappyHerd downloads or support channels.
 
 ## BellOx: the bot layer on its own
 
-[BellOx](https://github.com/NickGuAI/BellOx) is HappyHerd's bot layer as a
+[BellOx](https://github.com/NickGuAI/Bell-Ox) is HappyHerd's bot layer as a
 standalone command line tool: one coordinating agent works with a project
 manager for each project, and work is dispatched from comments in Google Docs.
 HappyHerd remains the app and web interface; BellOx is meant to work without it.
