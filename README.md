@@ -31,7 +31,7 @@ belong to upstream; they are not HappyHerd downloads or support channels.
 | --- | --- | --- |
 | Follow coding-agent conversations across clients | Inherited from [Happy](https://github.com/slopus/happy); see [source lineage](docs/lineage.md) | HappyHerd Web client is bundled with the self-host server |
 | Organize projects and use a persistent Assistant with a selected Commander | HappyHerd-owned [Projects and Assistant guide](docs/projects-and-assistant.md) | Current source; the guide includes changes newer than the public release |
-| Browse work files, manage named provider accounts, and schedule agent work | HappyHerd-owned changes documented in the [1.2.4 release notes](https://github.com/NickGuAI/HappyHerd/releases/tag/happyherd-v1.2.4) | Released capabilities and limitations are listed in those notes |
+| Browse work files, manage named provider accounts, switch automatically to another signed-in account of the same provider when one reaches its usage limit, and schedule agent work | HappyHerd-owned changes documented in the [1.2.4](https://github.com/NickGuAI/HappyHerd/releases/tag/happyherd-v1.2.4) and [1.2.5](https://github.com/NickGuAI/HappyHerd/releases/tag/happyherd-v1.2.5) release notes | Released capabilities and limitations are listed in those notes |
 | Open and manage durable side chats | HappyHerd-owned [side-chat lifecycle](.dev/playbooks/side-chat-lifecycle.md) | Current source; do not assume the latest lifecycle is in 1.2.4 |
 <!-- /rename:preserve -->
 
