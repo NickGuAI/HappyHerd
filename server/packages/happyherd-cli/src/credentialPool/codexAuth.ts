@@ -204,20 +204,25 @@ function refreshTimeout(): Error {
   return new Error('Managed Codex authentication refresh timed out.');
 }
 
-function throwIfRefreshExpired(deadline: number): void {
-  if (Date.now() >= deadline) throw refreshTimeout();
+type RefreshDeadline = {
+  expiresAt: number;
+  expired: boolean;
+};
+
+function throwIfRefreshExpired(deadline: RefreshDeadline): void {
+  if (deadline.expired || Date.now() >= deadline.expiresAt) throw refreshTimeout();
 }
 
 async function refreshTokens(
   auth: ManagedCodexAuth,
   context: ManagedCodexAuthRefreshContext,
   env: NodeJS.ProcessEnv,
-  deadline: number,
+  deadline: RefreshDeadline,
 ): Promise<{ accessToken: string; refreshToken?: string; accountId: string; idToken?: string }> {
   if (auth.kind !== 'chatgpt' || !auth.refreshToken) throw refreshFailure();
   throwIfRefreshExpired(deadline);
   const controller = new AbortController();
-  const remainingMs = Math.max(1, deadline - Date.now());
+  const remainingMs = Math.max(1, deadline.expiresAt - Date.now());
   const timer = setTimeout(
     () => controller.abort(),
     Math.min(CODEX_REFRESH_TIMEOUT_MS, remainingMs),
@@ -277,7 +282,10 @@ export async function refreshManagedCodexAuth(
   }
 
   const callbackTimeoutMs = Math.max(1, context.timeoutMs ?? CODEX_REFRESH_CALLBACK_TIMEOUT_MS);
-  const deadline = Date.now() + callbackTimeoutMs;
+  const deadline: RefreshDeadline = {
+    expiresAt: Date.now() + callbackTimeoutMs,
+    expired: false,
+  };
   let refreshed: ManagedCodexAuth | undefined;
   const persistOperation = persistRegisteredCredentialFile(
     'codex',
@@ -328,7 +336,12 @@ export async function refreshManagedCodexAuth(
   );
   let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timeoutTimer = setTimeout(() => reject(refreshTimeout()), callbackTimeoutMs);
+    timeoutTimer = setTimeout(() => {
+      // Once the caller times out, queued work stays expired even if the
+      // wall clock has not reached the timestamp used by the deadline checks.
+      deadline.expired = true;
+      reject(refreshTimeout());
+    }, callbackTimeoutMs);
     timeoutTimer.unref?.();
   });
   let persisted: boolean;
