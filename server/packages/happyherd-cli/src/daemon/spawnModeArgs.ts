@@ -27,9 +27,6 @@ export function appendDaemonSpawnModeArgs(
         args.push('--model', modelMode);
     }
     if (effortLevel) {
-        if (agent === 'agy') {
-            return;
-        }
         args.push('--effort', effortLevel);
     }
 }

@@ -1,3 +1,11 @@
+# December 20 — Provider and local daemon updates
+
+- Antigravity now defaults to Gemini 4 Hydrogen with xhigh effort, discovers your available models, and lets you switch models in the terminal. Accounts without Hydrogen use Gemini 3.8 Flash.
+- Claude sessions report the model actually running, including changes made in the terminal.
+- Signing in now starts the local daemon so your computer can appear in the app. If startup fails, your successful login is kept and the CLI explains how to retry.
+- HappyHerd Agent offers Auto and Full access. Saved Read only and Workspace write selections now use Auto; internal inspection tasks retain their own restrictions.
+- Local daemon requests now require a private control token, and state files use private permissions. Update CLI processes together: older and newer CLI versions sharing a home cannot reliably control one another. Stopping a daemon requires confirmation before credentials are cleared.
+
 # December 19 — No usage tracking
 
 - HappyHerd no longer tracks how you use it. The app and the web app no longer include the PostHog analytics client, so they send no usage events, screen names or feature-flag requests to PostHog or any other analytics service, whatever key a build sets.

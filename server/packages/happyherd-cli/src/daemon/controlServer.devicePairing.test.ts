@@ -9,7 +9,7 @@ async function fixture(devicePairing?: () => DevicePairingService | undefined) {
     spawnSession: vi.fn(), sideChat: vi.fn(), onProviderLimited: vi.fn(), requestShutdown: vi.fn(),
     onHappyHerdSessionWebhook: vi.fn(), automations: {} as any, devicePairing });
   return (route: string, body: unknown = {}) => fetch(`http://127.0.0.1:${server!.port}${route}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${server!.controlToken}` }, body: JSON.stringify(body),
   });
 }
 

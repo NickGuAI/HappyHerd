@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/persistence', () => ({
-  readDaemonState: vi.fn(async () => ({ pid: 4321, httpPort: 39001 })),
+  readDaemonState: vi.fn(async () => ({ pid: 4321, httpPort: 39001, controlToken: '1'.repeat(64) })),
   clearDaemonState: vi.fn(),
 }));
 vi.mock('@/ui/logger', () => ({ logger: { debug: vi.fn() } }));
@@ -24,7 +24,7 @@ describe('local pairing control client', () => {
     for (const [index, route] of ['create', 'cancel'].entries()) {
       expect(fetch.mock.calls[index]).toEqual([
         `http://127.0.0.1:39001/device-pairing/${route}`,
-        expect.objectContaining({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
+        expect.objectContaining({ method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${'1'.repeat(64)}` }, body: '{}' }),
       ]);
     }
     expect(clearDaemonState).not.toHaveBeenCalled();

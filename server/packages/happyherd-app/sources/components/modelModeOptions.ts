@@ -1,7 +1,7 @@
 import type { AgentCapabilityCatalog, MachineMetadata, Metadata } from '@/sync/storageTypes';
 import {
     HAPPYHERD_AGY_MODEL_NAMES,
-    HAPPYHERD_AGY_EFFORTS,
+    HAPPYHERD_AGY_EFFORTS_BY_MODEL,
     HAPPYHERD_DEFAULT_AGY_MODEL,
     HAPPYHERD_CLAUDE_MODEL_SLUGS,
     HAPPYHERD_CLAUDE_FABLE_5_2_MODEL_SLUG,
@@ -186,7 +186,7 @@ function releaseModelDetails(flavor: AgentFlavor, modelKey: string): Partial<Mod
     }
     if (flavor === 'codex') return { providerId: 'openai', providerName: 'OpenAI' };
     if (flavor === 'agy') {
-        if (modelKey === HAPPYHERD_DEFAULT_AGY_MODEL) return { providerId: 'google', providerName: 'Google' };
+        if (modelKey.startsWith('Gemini ') || modelKey.startsWith('Orchestrator')) return { providerId: 'google', providerName: 'Google' };
         if (modelKey === 'Claude Sonnet 4.6 (Thinking)' || modelKey === 'Claude Opus 4.6 (Thinking)') {
             return { providerId: 'anthropic', providerName: 'Anthropic' };
         }
@@ -570,7 +570,7 @@ export function getAvailablePermissionModes(
     selectedKey?: string | null,
 ): PermissionMode[] {
     if (isRigMetadataV1(metadata)) {
-        const modes: PermissionMode[] = sortPermissionModes((metadata?.operatingModes ?? []).map((mode) => ({
+        const modes: PermissionMode[] = sortPermissionModes((metadata?.operatingModes ?? []).filter(mode => mode.code !== 'read_only' && mode.code !== 'workspace_write').map((mode) => ({
             key: mode.code,
             name: mode.value,
             description: mode.description ?? null,
@@ -580,7 +580,7 @@ export function getAvailablePermissionModes(
             ?? metadata?.currentOperatingModeCode
             ?? metadata?.permissionMode
             ?? metadata?.session?.permissionMode;
-        if (current && !modes.some((mode) => mode.key === current)) {
+        if (current && current !== 'read_only' && current !== 'workspace_write' && !modes.some((mode) => mode.key === current)) {
             modes.unshift({
                 key: current,
                 name: current,
@@ -654,9 +654,7 @@ const CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 // Antigravity exposes Gemini 3.8 Flash's three selectable thinking variants as
 // separate model display names. HappyHerd presents them through its effort picker;
 // happyherd-cli performs the final model-name mapping at the provider boundary.
-const AGY_EFFORTS_BY_MODEL: Record<string, readonly string[]> = {
-    [HAPPYHERD_DEFAULT_AGY_MODEL]: HAPPYHERD_AGY_EFFORTS,
-};
+const AGY_EFFORTS_BY_MODEL = HAPPYHERD_AGY_EFFORTS_BY_MODEL;
 
 // Older/offline sessions retain the previously shipped Codex effort catalog.
 // Connected sessions use the exact machine's live model catalog below.

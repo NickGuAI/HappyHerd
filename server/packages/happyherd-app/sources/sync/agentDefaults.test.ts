@@ -166,7 +166,7 @@ describe('agent defaults', () => {
         }
     });
 
-    it('keeps Rig defaults byte-faithful and independent from Claude', () => {
+    it('migrates retired Rig user permissions while preserving model defaults', () => {
         let overrides = setAgentDefaultOverride({}, 'claude', 'modelMode', 'claude-model');
         overrides = setAgentDefaultOverride(overrides, 'rig', 'modelMode', 'provider:model');
         overrides = setAgentDefaultOverride(overrides, 'rig', 'permissionMode', 'dontAsk');

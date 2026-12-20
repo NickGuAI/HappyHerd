@@ -42,15 +42,32 @@ export const HAPPYHERD_CLAUDE_MODEL_CONTEXT_WINDOWS: Readonly<Record<string, num
 
 /** Logical Antigravity choices; the adapter resolves Gemini's independent effort. */
 export const HAPPYHERD_AGY_MODEL_NAMES = [
+    'Gemini 4 Neon',
+    'Gemini 4 Carbon',
+    'Gemini 4 Argon',
+    'Gemini 4 Hydrogen',
+    'Orchestrator (Neon)',
+    'Orchestrator (Carbon)',
+    'Orchestrator (Argon)',
     'Gemini 3.8 Flash',
-    'Claude Sonnet 4.6 (Thinking)',
-    'Claude Opus 4.6 (Thinking)',
+    'Claude Opus 5.5',
+    'Claude Sonnet 5.5',
     'GPT-OSS 120B (Medium)',
 ] as const;
 
-export const HAPPYHERD_DEFAULT_AGY_MODEL = 'Gemini 3.8 Flash';
-export const HAPPYHERD_AGY_EFFORTS = ['low', 'medium', 'high'] as const;
-export const HAPPYHERD_DEFAULT_AGY_EFFORT = 'medium';
+export const HAPPYHERD_DEFAULT_AGY_MODEL = 'Gemini 4 Hydrogen';
+export const HAPPYHERD_AGY_EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const;
+export const HAPPYHERD_DEFAULT_AGY_EFFORT = 'xhigh';
+export const HAPPYHERD_AGY_EFFORTS_BY_MODEL: Readonly<Record<string, readonly string[]>> = {
+    'Gemini 4 Neon': HAPPYHERD_AGY_EFFORTS,
+    'Gemini 4 Hydrogen': HAPPYHERD_AGY_EFFORTS,
+    'Gemini 4 Carbon': ['low', 'medium', 'high'],
+    'Gemini 4 Argon': ['low', 'medium', 'high'],
+    'Gemini 3.8 Flash': ['low', 'medium', 'high'],
+    'Claude Opus 5.5': ['low', 'medium', 'high'],
+    'Claude Sonnet 5.5': ['low', 'medium', 'high'],
+};
+
 
 const LEGACY_CLAUDE_MODEL_ALIASES: Readonly<Record<string, string>> = {
     fable: 'claude-fable-5',

@@ -89,7 +89,6 @@ describe('Rig machine session creation', () => {
             ],
             permissionModes: [
                 { key: 'auto', semanticKind: 'safe-yolo' },
-                { key: 'read_only', semanticKind: 'read-only' },
             ],
         });
         expect(creation?.effortsForModel('claude:shared-model')).toEqual(['low', 'max']);
@@ -166,7 +165,7 @@ describe('Rig machine session creation', () => {
             approvedNewDirectoryCreation: true,
             providerId: 'claude',
             modelId: 'shared-model',
-            permissionMode: 'read_only',
+            permissionMode: 'auto',
             effort: 'max',
         });
     });

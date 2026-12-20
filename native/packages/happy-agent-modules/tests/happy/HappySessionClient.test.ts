@@ -1177,6 +1177,21 @@ describe("keeping one session in step with Happy", () => {
         await session.close();
     });
 
+    it.each(["read_only", "workspace_write", "full_access"])("migrates saved user mode %s before submission", async (permissionMode) => {
+        const server = fakeServer();
+        const { calls, operations } = fakeOperations();
+        server.deliver([remoteMessage(1, "remote-message-1", {
+            content: { text: "go", type: "text" },
+            meta: { permissionMode },
+            role: "user",
+        })]);
+        const session = client({ operations, server, socket: new FakeSocket() });
+        await session.settle();
+        const submitted = calls.find((call) => call.kind === "submit")?.detail as HappyInboundMessage;
+        expect(submitted.selection.permissionMode).toBe(permissionMode === "full_access" ? "full_access" : "auto");
+        await session.close();
+    });
+
     it("drops a selection naming a permission mode Happy Agent does not have", async () => {
         const server = fakeServer();
         const { calls, operations } = fakeOperations();

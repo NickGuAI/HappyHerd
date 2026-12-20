@@ -15,7 +15,9 @@ rg_ver=15.1.0
 # where we are
 dir=$(cd "$(dirname "$0")" && pwd)
 archives="$dir/../tools/archives"
-tmp="${TMPDIR:-/tmp}/dl-tools.$$"
+mkdir -p "$dir/../.context" || exit 1
+tmp=$(mktemp -d "$dir/../.context/dl-tools.XXXXXXXX") || exit 1
+export TMPDIR="$tmp" TEMP="$tmp" TMP="$tmp"
 
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
@@ -137,7 +139,7 @@ fetch_rg() {
 	if test -n "$npkg"; then
 		mkdir -p "$tmp/rgnode-$plat"
 		if npm pack "@anthropic-ai/ripgrep-${npkg}" --pack-destination "$tmp/rgnode-$plat" 2>/dev/null; then
-			tgz=$(ls "$tmp/rgnode-$plat"/*.tgz 2>/dev/null | head -1)
+			tgz=$(find "$tmp/rgnode-$plat" -name "*.tgz" -type f | head -1)
 			if test -n "$tgz"; then
 				tar -xzf "$tgz" -C "$tmp/rgnode-$plat"
 				node=$(find "$tmp/rgnode-$plat" -name "ripgrep.node" -type f | head -1)

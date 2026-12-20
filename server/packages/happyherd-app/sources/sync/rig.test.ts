@@ -162,7 +162,7 @@ describe('Rig metadata', () => {
 
         const fromLastMode = MetadataSchema.parse({ ...rigMetadataFixture, draft: null, draftUpdatedAt: 6, lastMode });
         expect(getRigComposerState(fromLastMode)).toEqual({
-            text: null, modelMode: 'claude:shared-model', effortLevel: 'low', permissionMode: 'read_only', serviceTier: null,
+            text: null, modelMode: 'claude:shared-model', effortLevel: 'low', permissionMode: 'auto', serviceTier: null,
         });
         expect(getRigSelectedModelKey(fromLastMode)).toBe('claude:shared-model');
         expect(getRigReasoningSelection(fromLastMode, 'claude:shared-model')).toBe('low');

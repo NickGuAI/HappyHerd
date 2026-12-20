@@ -11,7 +11,14 @@ import { pathToFileURL } from "url";
 
 const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "..");
 const ENVIRONMENTS_ROOT = path.join(REPO_ROOT, "packages", "dev-environments");
-const ENVIRONMENTS_DATA_DIR = path.join(ENVIRONMENTS_ROOT, "data");
+// Vitest sets TMPDIR before starting workers. Keep fixture data and the
+// current-environment pointer separate from the developer's environments.
+const TESTING = process.env.VITEST === "true";
+const testScratch = process.env.TMPDIR;
+if (TESTING && !testScratch) throw new Error("Load scripts/test-scratch.mjs before creating test environments");
+const ENVIRONMENTS_DATA_DIR = TESTING && testScratch
+    ? path.join(testScratch, "dev-environments")
+    : path.join(ENVIRONMENTS_ROOT, "data");
 const ENVIRONMENTS_DIR = path.join(ENVIRONMENTS_DATA_DIR, "envs");
 const CURRENT_ENV_PATH = path.join(ENVIRONMENTS_DATA_DIR, "current.json");
 const LAB_RAT_PROJECT_TEMPLATE_DIR = path.join(ENVIRONMENTS_ROOT, "lab-rat-todo-project");
@@ -240,6 +247,18 @@ function killProcess(pid: number): void {
     }
 }
 
+// Use the daemon's control protocol, not an unverified PID from either generation of state.
+function stopEnvironmentDaemon(envDir: string): boolean {
+    const cliHome = path.join(envDir, 'cli', 'home');
+    if (!['daemon.control.json', 'daemon.state.json', 'daemon.state.json.lock'].some(file => fs.existsSync(path.join(cliHome, file)))) return false;
+    const bin = path.join(REPO_ROOT, 'packages', 'happyherd-cli', 'bin', 'happyherd.mjs');
+    const result = spawnSync(process.execPath, [bin, 'daemon', 'stop'], {
+        env: { ...process.env, HAPPYHERD_HOME_DIR: cliHome }, stdio: 'inherit', timeout: 20_000,
+    });
+    if (result.status !== 0) throw new Error('Could not confirm the environment daemon stopped');
+    return true;
+}
+
 async function waitFor(check: () => boolean | Promise<boolean>, timeoutMs: number, label: string): Promise<void> {
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
@@ -342,6 +361,8 @@ export async function createEnvironment(opts?: {
             PATH: process.env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin",
             HOME: path.join(envDir, "process-home"),
             TMPDIR: path.join(envDir, "process-tmp"),
+            TEMP: path.join(envDir, "process-tmp"),
+            TMP: path.join(envDir, "process-tmp"),
             DB_PROVIDER: "pglite",
             HANDY_MASTER_SECRET: migrationEnv.HANDY_MASTER_SECRET,
             PORT: migrationEnv.PORT,
@@ -353,8 +374,8 @@ export async function createEnvironment(opts?: {
         }
         : { ...process.env, ...migrationEnv };
     const result = spawnSync(
-        "tsx",
-        [standaloneTs, "migrate"],
+        process.execPath,
+        ["--import", "tsx", standaloneTs, "migrate"],
         {
             cwd: path.join(REPO_ROOT, "packages", "happyherd-server"),
             env: migrationProcessEnv,
@@ -406,14 +427,14 @@ export async function startEnvironmentServices(name: string): Promise<void> {
 
     const serverLogFile = path.join(envDir, "server", "stdout.log");
     console.log(`Starting server on port ${config.serverPort}...`);
-    const serverPid = spawnService("pnpm", ["standalone", "serve"], {
+    const serverPid = spawnService(process.execPath, ["--import", "tsx", "./sources/standalone.ts", "serve"], {
         cwd: path.join(REPO_ROOT, "packages", "happyherd-server"),
         env: mergedEnv,
         logFile: serverLogFile,
     });
     writePidFile(envDir, "server", serverPid);
 
-    const serverUrl = `http://localhost:${config.serverPort}`;
+    const serverUrl = envVars.HAPPYHERD_SERVER_URL;
     try {
         await waitFor(async () => {
             const res = await fetch(`${serverUrl}/`);
@@ -446,7 +467,7 @@ export async function seedEnvironment(name: string): Promise<void> {
     const envDir = getEnvironmentDir(name);
     const config = readEnvironmentConfig(name);
     assertGenericEnvironment(config, "seeding");
-    const serverUrl = `http://localhost:${config.serverPort}`;
+    const serverUrl = buildEnvVars(envDir, config.serverPort).HAPPYHERD_SERVER_URL;
 
     try {
         const res = await fetch(`${serverUrl}/`);
@@ -484,6 +505,7 @@ export async function seedEnvironment(name: string): Promise<void> {
     const secretBase64 = toBase64(secret);
 
     const cliHome = path.join(envDir, "cli", "home");
+    stopEnvironmentDaemon(envDir);
     fs.mkdirSync(cliHome, { recursive: true });
 
     fs.writeFileSync(
@@ -506,18 +528,6 @@ export async function seedEnvironment(name: string): Promise<void> {
 
     const authenticatedWebUrl = buildAuthenticatedWebUrl(config.expoPort, token, secretBase64);
     writeEnvironmentConfig({ ...config, authenticatedWebUrl });
-
-    const daemonStatePath = path.join(envDir, "cli", "home", "daemon.state.json");
-    if (fs.existsSync(daemonStatePath)) {
-        try {
-            const daemonState = JSON.parse(fs.readFileSync(daemonStatePath, "utf-8"));
-            if (daemonState.pid && isProcessAlive(daemonState.pid)) {
-                console.log(`Stopping existing daemon (PID ${daemonState.pid})...`);
-                killProcess(daemonState.pid);
-                await new Promise(r => setTimeout(r, 1000));
-            }
-        } catch {}
-    }
 
     const envVars = buildEnvVars(envDir, config.serverPort, config.expoPort);
     const daemonEnv = { ...process.env, ...envVars };
@@ -562,17 +572,7 @@ export function stopEnvironment(name: string): void {
         }
     }
 
-    const daemonStatePath = path.join(envDir, "cli", "home", "daemon.state.json");
-    if (fs.existsSync(daemonStatePath)) {
-        try {
-            const daemonState = JSON.parse(fs.readFileSync(daemonStatePath, "utf-8"));
-            if (daemonState.pid && isProcessAlive(daemonState.pid)) {
-                console.log(`Stopping daemon (PID ${daemonState.pid})...`);
-                killProcess(daemonState.pid);
-                killed++;
-            }
-        } catch {}
-    }
+    if (stopEnvironmentDaemon(envDir)) killed++;
 
     if (killed === 0) {
         console.log(`No running services found for "${name}".`);
@@ -800,6 +800,7 @@ function buildEnvVars(
 
     return {
         // Server
+        ...(TESTING ? { HOST: "127.0.0.1", REDIS_URL: "", DB_PROVIDER: "pglite" } : {}),
         HANDY_MASTER_SECRET: options.masterSecret || "happy-dev-secret",
         PORT: String(serverPort),
         NODE_ENV: "development",
@@ -815,7 +816,7 @@ function buildEnvVars(
         EXPO_PORT: String(expoPort),
 
         // CLI
-        HAPPYHERD_SERVER_URL: `http://localhost:${serverPort}`,
+        HAPPYHERD_SERVER_URL: `http://${TESTING ? "127.0.0.1" : "localhost"}:${serverPort}`,
         HAPPYHERD_WEBAPP_URL: `http://localhost:${expoPort}`,
         HAPPYHERD_HOME_DIR: path.join(envDir, "cli", "home"),
         HAPPYHERD_PROJECT_DIR: projectDir,

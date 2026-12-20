@@ -17,7 +17,7 @@ describe('supported local transport exchange and recovery', () => {
       sideChat: vi.fn(), onProviderLimited: vi.fn(), requestShutdown: vi.fn(),
       onHappyHerdSessionWebhook: vi.fn(), automations: {} as any, sessionTransport });
     const post = (route: string, body: unknown) => fetch(`http://127.0.0.1:${server!.port}${route}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${server!.controlToken}` }, body: JSON.stringify(body),
     });
     const report = { sessionId: 'same', pid: 1234,
       transport: { state: 'error', endpoint: 'http://127.0.0.1:3333', updatedAt: 1, errorCode: 'http', httpStatus: 502 } };
