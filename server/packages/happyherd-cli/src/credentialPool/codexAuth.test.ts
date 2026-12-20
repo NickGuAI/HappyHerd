@@ -218,6 +218,55 @@ describe('managed Codex app-server authentication', () => {
     expect(await readFile(account.credential.path, 'utf8')).toBe(original);
   });
 
+  it('keeps a queued refresh expired when its timeout fires before the wall-clock deadline', async () => {
+    const account = await createAccount(JSON.stringify({
+      tokens: {
+        access_token: 'old-access',
+        refresh_token: 'old-refresh',
+        account_id: 'chatgpt-account-fixture',
+      },
+    }));
+    const auth = await loadManagedCodexAuth(envFor(account), paths);
+    if (!auth || auth.kind !== 'chatgpt') throw new Error('Expected ChatGPT auth');
+
+    let release!: () => void;
+    let markHeld!: () => void;
+    const held = new Promise<void>((resolve) => { markHeld = resolve; });
+    const hold = serializeCredentialPoolState(paths, () => new Promise<void>((resolve) => {
+      release = resolve;
+      markHeld();
+    }));
+    await held;
+
+    const original = await readFile(account.credential.path, 'utf8');
+    const fetcher = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ access_token: 'late-access', account_id: 'chatgpt-account-fixture' }),
+    }) as Response);
+    const wallTime = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(wallTime);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const timedOut = expect(refreshManagedCodexAuth(auth, { fetcher, timeoutMs: 25 }, paths, envFor(account)))
+        .rejects.toThrow('timed out');
+      await vi.advanceTimersByTimeAsync(25);
+      await timedOut;
+      expect(Date.now()).toBe(wallTime);
+
+      release();
+      await hold;
+      await serializeCredentialPoolState(paths, async () => {});
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(await readFile(account.credential.path, 'utf8')).toBe(original);
+    } finally {
+      release();
+      await hold;
+      await serializeCredentialPoolState(paths, async () => {});
+      vi.useRealTimers();
+      clock.mockRestore();
+    }
+  });
+
   it('rejects refresh for API keys and never exposes token data in errors', async () => {
     const account = await createAccount(JSON.stringify({ OPENAI_API_KEY: 'sk-secret-fixture' }));
     const auth = await loadManagedCodexAuth(envFor(account), paths);
