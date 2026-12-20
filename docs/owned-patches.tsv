@@ -958,3 +958,4 @@ ISSUE_523_CONNECTED_SERVER_WORDING	code-ready	docs(privacy): name the connected 
 ISSUE_523_CAPTURE_TRACK_STUBS	code-ready	test(kilv): drop tracking stubs from capture scripts	scripts/kilv-capture/routes.mocks.mjs
 ISSUE_523_TRACKING_CHANGELOG_GOLDENS	code-ready	test(changelog): refresh usage tracking removal release note baselines	docs/acceptance/issue-287/golden/production-changelog-latest-entries-light-390.png
 README_ACCOUNT_SWITCHING	code-ready	docs(readme): state automatic account switching at usage limits	README.md
+ISSUE_528_CODEX_REFRESH_TIMEOUT	code-ready	fix(credentials): keep a queued Codex refresh expired after the caller times out	server/packages/happyherd-cli/src/credentialPool/codexAuth.test.ts
