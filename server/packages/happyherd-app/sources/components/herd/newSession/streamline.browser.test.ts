@@ -784,6 +784,8 @@ describe('Streamline New Session in the production style runtime', () => {
         const box = async (page: Page, testID: string) => (await page.getByTestId(testID).first().boundingBox())!;
         const desktop = await open({ mode: 'advanced', width: 1440, height: 900 });
         await desktop.page.getByTestId('advanced-sections').waitFor();
+        // Compare the final layout after the machine cards' staggered entrance animations.
+        await settle(desktop.page);
         const card = await box(desktop.page, 'new-session-card');
         expect(card.width).toBeLessThanOrEqual(977);
         const path = await box(desktop.page, 'advanced-path');

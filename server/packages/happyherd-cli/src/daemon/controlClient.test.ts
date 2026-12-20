@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  readDaemonState: vi.fn(async () => ({ pid: 4321, httpPort: 39001 })),
+  readDaemonState: vi.fn(async () => ({ pid: 4321, httpPort: 39001, controlToken: '1'.repeat(64) })),
 }));
 
 vi.mock('@/persistence', () => ({

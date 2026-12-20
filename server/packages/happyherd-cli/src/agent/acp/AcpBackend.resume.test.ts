@@ -12,7 +12,7 @@ function connection() {
   return {
     newSession: vi.fn(async () => ({ sessionId: 'new-session' })),
     loadSession: vi.fn(async () => ({})),
-    unstable_resumeSession: vi.fn(async () => ({})),
+    resumeSession: vi.fn(async () => ({})),
   };
 }
 
@@ -37,7 +37,7 @@ describe('ACP session start dispatch', () => {
       'dsh-session',
     );
 
-    expect(acp.unstable_resumeSession).toHaveBeenCalledWith({
+    expect(acp.resumeSession).toHaveBeenCalledWith({
       ...request,
       sessionId: 'dsh-session',
     });
@@ -59,7 +59,7 @@ describe('ACP session start dispatch', () => {
       ...request,
       sessionId: 'legacy-session',
     });
-    expect(acp.unstable_resumeSession).not.toHaveBeenCalled();
+    expect(acp.resumeSession).not.toHaveBeenCalled();
     expect(acp.newSession).not.toHaveBeenCalled();
   });
 
@@ -73,7 +73,7 @@ describe('ACP session start dispatch', () => {
       'unsupported-session',
     )).rejects.toThrow('does not advertise ACP session/resume or session/load support');
 
-    expect(acp.unstable_resumeSession).not.toHaveBeenCalled();
+    expect(acp.resumeSession).not.toHaveBeenCalled();
     expect(acp.loadSession).not.toHaveBeenCalled();
     expect(acp.newSession).not.toHaveBeenCalled();
   });

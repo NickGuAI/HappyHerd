@@ -42,7 +42,7 @@ export async function startMetricsServer(options: { host?: string } = {}): Promi
     }
 
     const port = process.env.METRICS_PORT ? parseInt(process.env.METRICS_PORT, 10) : 9090;
-    const host = options.host ?? '0.0.0.0';
+    const host = options.host ?? process.env.METRICS_HOST ?? '0.0.0.0';
     const app = await createMetricsServer();
 
     try {

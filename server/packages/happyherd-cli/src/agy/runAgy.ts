@@ -31,7 +31,7 @@ import { MessageBuffer } from '@/ui/ink/messageBuffer';
 import { AgyDisplay } from '@/ui/ink/AgyDisplay';
 import type { AgentMessage } from '@/agent/core';
 import { AgyBackend } from './AgyBackend';
-import { DEFAULT_AGY_MODEL, normalizeAgyEffort, resolveAgyModelName } from './constants';
+import { DEFAULT_AGY_MODEL, normalizeAgyEffort, resolveAgyEffort, resolveAgyModelName, FALLBACK_AGY_MODEL_OPTIONS, discoverAgyModelOptions, normalizeAgyModelAlias, pickDefaultAgyModel } from './constants';
 import {
   buildAgyLaunchMetadata,
   hashAgyTurnMode,
@@ -73,10 +73,10 @@ export async function runAgy(opts: RunAgyOptions): Promise<void> {
   });
 
   let selectedPermissionMode = opts.permissionMode ?? 'default';
-  let selectedModel = opts.model ?? DEFAULT_AGY_MODEL;
-  let selectedEffort: string | undefined = selectedModel === DEFAULT_AGY_MODEL
-    ? normalizeAgyEffort(opts.effort)
-    : undefined;
+  let selectedModel = opts.model ? normalizeAgyModelAlias(opts.model) : DEFAULT_AGY_MODEL;
+  const modelDiscovery = discoverAgyModelOptions();
+  let availableModels = [...FALLBACK_AGY_MODEL_OPTIONS];
+  let selectedEffort: string | undefined = resolveAgyEffort(selectedModel, opts.effort);
   const launchMetadata = buildAgyLaunchMetadata(selectedPermissionMode, selectedModel, selectedEffort ?? null);
 
   const { state, metadata } = createSessionMetadata({
@@ -96,13 +96,13 @@ export async function runAgy(opts: RunAgyOptions): Promise<void> {
   }
   selectedPermissionMode = effectiveLaunchSettings.permission;
   selectedModel = effectiveLaunchSettings.model;
-  selectedEffort = selectedModel === DEFAULT_AGY_MODEL
-    ? normalizeAgyEffort(effectiveLaunchSettings.effort)
-    : undefined;
+  selectedEffort = resolveAgyEffort(selectedModel, effectiveLaunchSettings.effort);
   let displayedModel = resolveAgyModelName(selectedModel, selectedEffort);
   metadata.permissionMode = selectedPermissionMode;
   metadata.modelMode = selectedModel;
   metadata.effortLevel = selectedEffort ?? null;
+  metadata.models = availableModels;
+  metadata.currentModelCode = selectedModel;
   const reconnect = await loadOrCreateHappyHerdSession({ api, sessionTag, metadata, state });
   const response = reconnect.response;
   if (response) {
@@ -207,19 +207,54 @@ export async function runAgy(opts: RunAgyOptions): Promise<void> {
 
   backend.onMessage(onBackendMessage);
 
-  if (hasTTY) {
-    const DisplayComponent = () =>
-      React.createElement(AgyDisplay, {
-        messageBuffer,
-        logPath: process.env.DEBUG ? logger.getLogPath() : undefined,
-        currentModel: displayedModel,
-        onExit: async () => {
-          logger.debug('[agy] Exiting agent via Ctrl-C');
-          shouldExit = true;
-          await handleAbort();
-        },
-      });
+  let availableModelCodes = availableModels.map((item) => item.code);
+  let lastRemoteModel: string | undefined = undefined;
+  let lastRemoteEffort: string | null | undefined = undefined;
 
+  const publishModelMetadata = () => {
+    try {
+      session.updateMetadata((curr) => ({
+        ...curr,
+        models: availableModels,
+        currentModelCode: selectedModel,
+        modelMode: selectedModel,
+        effortLevel: selectedEffort ?? null,
+      }));
+    } catch {
+      // Ignore metadata update race before first flush.
+    }
+  };
+
+  const syncDisplayedModel = (nextModel: string, nextEffort?: string) => {
+    selectedModel = normalizeAgyModelAlias(nextModel);
+    selectedEffort = resolveAgyEffort(selectedModel, nextEffort ?? selectedEffort);
+    backend.setEffort(selectedEffort);
+    backend.setModel(selectedModel);
+    displayedModel = resolveAgyModelName(selectedModel, selectedEffort);
+    if (hasTTY) {
+      messageBuffer.addMessage(`[MODEL:${displayedModel}]`, 'system');
+    }
+    publishModelMetadata();
+  };
+
+  const DisplayComponent = () =>
+    React.createElement(AgyDisplay, {
+      messageBuffer,
+      logPath: process.env.DEBUG ? logger.getLogPath() : undefined,
+      currentModel: displayedModel,
+      availableModels: availableModelCodes,
+      onSelectModel: (chosen: string) => {
+        syncDisplayedModel(chosen);
+        messageBuffer.addMessage(`Switched model to ${displayedModel}`, 'status');
+      },
+      onExit: async () => {
+        logger.debug('[agy] Exiting agent via Ctrl-C');
+        shouldExit = true;
+        await handleAbort();
+      },
+    });
+
+  if (hasTTY) {
     inkInstance = render(React.createElement(DisplayComponent), {
       exitOnCtrlC: false,
       patchConsole: false,
@@ -232,6 +267,25 @@ export async function runAgy(opts: RunAgyOptions): Promise<void> {
     }
     process.stdin.setEncoding('utf8');
   }
+
+  // The default model is swapped when the account doesn't list it, even when
+  // an app sent it: the app's own default is the same model, picked before
+  // this list reached it. Only `--model` is left alone.
+  const modelsReady = modelDiscovery.then((discovered) => {
+    if (!discovered) return;
+    availableModels = discovered;
+    availableModelCodes = discovered.map((item) => item.code);
+    const fallback = pickDefaultAgyModel(availableModelCodes);
+    if (!opts.model && selectedModel === DEFAULT_AGY_MODEL && fallback !== selectedModel) {
+      log(`${selectedModel} is not in agy models; defaulting to ${fallback}`);
+      syncDisplayedModel(fallback);
+    } else {
+      publishModelMetadata();
+    }
+    inkInstance?.rerender(React.createElement(DisplayComponent));
+  }).catch((error) => {
+    logger.debug('[agy] Applying agy models failed:', error);
+  });
 
   session.onUserMessage((message) => {
     if (!message.content.text) return;
@@ -246,23 +300,57 @@ export async function runAgy(opts: RunAgyOptions): Promise<void> {
       return;
     }
     selectedPermissionMode = permission.permissionMode;
-    let selectionChanged = false;
-    if (message.meta?.hasOwnProperty('model') && message.meta.model) {
-      selectedModel = message.meta.model;
-      selectionChanged = true;
+
+    const incomingModel = message.meta?.hasOwnProperty('model') ? message.meta.model : undefined;
+    const incomingEffort = message.meta?.hasOwnProperty('effort') ? message.meta.effort : undefined;
+    const remoteModelChanged = incomingModel && incomingModel !== lastRemoteModel;
+    const remoteEffortChanged = incomingEffort !== undefined && incomingEffort !== lastRemoteEffort;
+
+    if (incomingModel !== undefined) {
+      lastRemoteModel = incomingModel ?? undefined;
     }
-    if (message.meta?.hasOwnProperty('effort')) {
-      selectedEffort = normalizeAgyEffort(message.meta.effort);
-      selectionChanged = true;
+    if (incomingEffort !== undefined) {
+      lastRemoteEffort = incomingEffort;
     }
-    if (selectionChanged) {
-      selectedEffort = selectedModel === DEFAULT_AGY_MODEL
-        ? normalizeAgyEffort(selectedEffort)
-        : undefined;
-      displayedModel = resolveAgyModelName(selectedModel, selectedEffort);
-      if (hasTTY) {
-        messageBuffer.addMessage(`[MODEL:${displayedModel}]`, 'system');
+
+    if (remoteModelChanged || remoteEffortChanged) {
+      const nextModel = incomingModel ? normalizeAgyModelAlias(incomingModel) : selectedModel;
+      const nextEffort = incomingEffort !== undefined ? normalizeAgyEffort(incomingEffort) : selectedEffort;
+      syncDisplayedModel(nextModel, nextEffort);
+    }
+
+    const trimmedText = message.content.text.trim();
+    if (/^\/models$/i.test(trimmedText)) {
+      const listText = availableModelCodes
+        .map((code, idx) => `${idx + 1}. ${code}${code === selectedModel ? ` ✓ (current: ${displayedModel})` : ''}`)
+        .join('\n');
+      const reply = `Available Antigravity models:\n${listText}\n\nUse \`/model <number or name>\` (e.g. \`/model argon high\` or \`/model 1\`) or the model picker to switch.`;
+      messageBuffer.addMessage(reply, 'status');
+      session.sendSessionEvent({ type: 'message', message: reply });
+      session.sendSessionEvent({ type: 'ready' });
+      return;
+    }
+
+    const slashModelMatch = /^\/model\s+(.+)$/i.exec(trimmedText);
+    if (slashModelMatch) {
+      const rawArg = slashModelMatch[1].trim();
+      const numericIndex = /^\d+$/.test(rawArg) ? Number(rawArg) - 1 : -1;
+      if (numericIndex >= 0 && numericIndex < availableModelCodes.length) {
+        syncDisplayedModel(availableModelCodes[numericIndex]);
+      } else {
+        const parts = rawArg.split(/\s+/);
+        const maybeEffort = parts.length > 1 ? parts[parts.length - 1].toLowerCase() : '';
+        if (['low', 'medium', 'high', 'xhigh'].includes(maybeEffort)) {
+          syncDisplayedModel(parts.slice(0, -1).join(' '), maybeEffort);
+        } else {
+          syncDisplayedModel(rawArg);
+        }
       }
+      const confirmMsg = `Switched Antigravity model to: ${displayedModel}`;
+      messageBuffer.addMessage(confirmMsg, 'status');
+      session.sendSessionEvent({ type: 'message', message: confirmMsg });
+      session.sendSessionEvent({ type: 'ready' });
+      return;
     }
 
     messageBuffer.addMessage(message.content.text, 'user');
@@ -314,6 +402,9 @@ export async function runAgy(opts: RunAgyOptions): Promise<void> {
       log(`Incoming prompt: ${batch.message.slice(0, 200)}`);
       messageQueue.markBatchStarted(batch.queueMessageIds);
       errorReportedForCurrentTurn = false;
+      // The first turn waits (at most agy models' timeout) so a default the
+      // account lacks is swapped before it fails.
+      await modelsReady;
       sendEnvelopes(sessionManager.startTurn());
       try {
         // Apply the immutable settings captured with this batch. Later remote

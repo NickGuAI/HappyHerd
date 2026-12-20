@@ -35,8 +35,14 @@ describe('CLI-only logout', () => {
     await rm(fixture.configuration.happyHomeDir, { recursive: true, force: true });
     vi.restoreAllMocks();
   });
-  it.each([false, true])('clears only CLI identity even when daemon stop fails=%s', async (stopFails) => {
+  it.each([false, true])('clears CLI identity only after confirmed stop, stop failure=%s', async (stopFails) => {
     if (stopFails) fixture.stopDaemon.mockRejectedValue(new Error('already stopped'));
+    if (stopFails) {
+      await expect(handleAuthCommand(['logout'])).rejects.toThrow('Failed to logout');
+      expect(existsSync(fixture.configuration.privateKeyFile)).toBe(true);
+      expect(JSON.parse(await readFile(fixture.configuration.settingsFile, 'utf8')).machineId).toBe('original-machine');
+      return;
+    }
     await handleAuthCommand(['logout']);
     expect(existsSync(fixture.configuration.privateKeyFile)).toBe(false);
     expect(JSON.parse(await readFile(fixture.configuration.settingsFile, 'utf8'))).not.toHaveProperty('machineId');

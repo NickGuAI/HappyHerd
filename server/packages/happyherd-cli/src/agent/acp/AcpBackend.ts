@@ -276,7 +276,7 @@ type AcpSessionStartResponse = NewSessionResponse | LoadSessionResponse | Resume
 
 type AcpSessionStartConnection = Pick<
   ClientSideConnection,
-  'newSession' | 'loadSession' | 'unstable_resumeSession'
+  'newSession' | 'loadSession' | 'resumeSession'
 >;
 
 /** Dispatch one ACP session start through exactly the capability advertised by the provider. */
@@ -291,7 +291,7 @@ export async function dispatchAcpSessionStart(
   }
 
   if (initializeResponse.agentCapabilities?.sessionCapabilities?.resume != null) {
-    return connection.unstable_resumeSession({ ...request, sessionId: resumeSessionId });
+    return connection.resumeSession({ ...request, sessionId: resumeSessionId });
   }
 
   if (initializeResponse.agentCapabilities?.loadSession === true) {

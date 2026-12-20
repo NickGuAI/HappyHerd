@@ -69,6 +69,7 @@ export async function loop(opts: LoopOptions): Promise<number> {
         nativeResume: opts.nativeResume,
         claudeEnvVars: opts.claudeEnvVars,
         claudeArgs: opts.claudeArgs,
+        model: opts.model,
         mcpServers: opts.mcpServers,
         logPath: logPath,
         messageQueue: opts.messageQueue,

@@ -66,7 +66,7 @@ describe('resolveEffectiveSessionSettings', () => {
         target.cliAvailability = availability;
         target.agentCapabilities = buildBaselineAgentCapabilities(availability);
         expect(resolveEffectiveSessionSettings(target, 'machine-1', { provider: 'agy' })).toEqual({
-            provider: 'agy', model: 'Gemini 3.8 Flash', effort: 'medium', permission: 'default',
+            provider: 'agy', model: 'Gemini 4 Hydrogen', effort: 'xhigh', permission: 'default',
         });
         for (const effort of ['low', 'medium', 'high']) {
             expect(resolveEffectiveSessionSettings(target, 'machine-1', {
@@ -74,7 +74,7 @@ describe('resolveEffectiveSessionSettings', () => {
             }).effort).toBe(effort);
         }
         expect(() => resolveEffectiveSessionSettings(target, 'machine-1', {
-            provider: 'agy', model: 'Claude Opus 4.6 (Thinking)', effort: 'high',
+            provider: 'agy', model: 'GPT-OSS 120B (Medium)', effort: 'high',
         })).toThrow('does not support an explicit effort');
         expect(() => resolveEffectiveSessionSettings(target, 'machine-1', {
             provider: 'agy', model: 'Gemini 3.6 Flash (High)',

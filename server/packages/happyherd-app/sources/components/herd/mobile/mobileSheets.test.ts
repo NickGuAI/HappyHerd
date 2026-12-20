@@ -2,7 +2,7 @@ import * as React from 'react';
 import { TextInput } from 'react-native';
 // @ts-expect-error react-test-renderer has no declarations in this workspace.
 import { act, create } from 'react-test-renderer';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     window: { width: 390, height: 844 },
@@ -71,7 +71,10 @@ beforeAll(() => {
     (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
 
+afterEach(() => vi.unstubAllGlobals());
+
 beforeEach(() => {
+    vi.stubGlobal('navigator', { platform: 'Linux' });
     mocks.window = { width: 390, height: 844 };
     mocks.platform = 'web';
     mocks.tablet = false;

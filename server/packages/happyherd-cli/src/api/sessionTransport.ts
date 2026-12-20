@@ -1,3 +1,4 @@
+import { postToControlServer } from '@/daemon/controlClient';
 import { z } from 'zod';
 import { readDaemonState } from '@/persistence';
 
@@ -53,10 +54,7 @@ export function sessionTransportErrorCode(error: unknown, depth = 0): SessionTra
 export async function exchangeSessionTransport(request: SessionTransportExchangeRequest) {
     const daemon = await readDaemonState();
     if (!daemon?.httpPort) return {};
-    const response = await fetch(`http://127.0.0.1:${daemon.httpPort}/session-transport`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request),
-        signal: AbortSignal.timeout(3000),
-    });
+  const response = await postToControlServer(daemon, '/session-transport', request, 10_000);
     if (!response.ok) throw new Error(`Session transport exchange HTTP ${response.status}`);
     return SessionTransportExchangeResponseSchema.parse(await response.json());
 }

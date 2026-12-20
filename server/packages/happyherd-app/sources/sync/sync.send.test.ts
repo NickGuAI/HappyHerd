@@ -301,7 +301,7 @@ describe('HappyHerd Agent composer on send', () => {
         expect(mocks.clearDraft).toHaveBeenCalledExactlyOnceWith('rig-session');
         const batch = JSON.parse(mocks.request.mock.calls[0][1].body).messages;
         const record = await writer.getSessionEncryption('rig-session')!.decryptRaw(batch[0].content) as any;
-        expect(record.meta).toMatchObject({ model: 'shared-model', modelProviderId: 'claude', effort: 'low', permissionMode: 'read_only', serviceTier: 'fast' });
+        expect(record.meta).toMatchObject({ model: 'shared-model', modelProviderId: 'claude', effort: 'low', permissionMode: 'auto', serviceTier: 'fast' });
     });
 
     it('does not spend a draft the user has kept editing, nor one a voice message never used', async () => {

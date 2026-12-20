@@ -1,3 +1,4 @@
+import { retirePermissionMode } from './agentDefaults';
 import type { MachineMetadata, Metadata, RigComposerMode } from './storageTypes';
 
 export type ProviderIconKind = 'codex' | 'claude' | 'grok' | 'kimi' | 'generic';
@@ -115,7 +116,7 @@ export function getRigComposerState(metadata: Metadata | null | undefined): RigC
         text: metadata?.draft?.text ?? null,
         modelMode: mode ? qualifyRigModelKey(mode.providerId, mode.modelId) : null,
         effortLevel: mode?.effort ?? null,
-        permissionMode: mode?.permissionMode ?? null,
+        permissionMode: mode?.permissionMode ? retirePermissionMode(mode.permissionMode, 'rig') : null,
         serviceTier: mode ? mode.serviceTier : undefined,
     };
 }
