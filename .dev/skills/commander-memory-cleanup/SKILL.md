@@ -62,8 +62,8 @@ Never touch `COMMANDER.md` or another Commander's files during this pass.
 Never write a secret value.
 
 [The checker](scripts/check_memory.py) is the before/after gate. With Python 3.9+,
-run `python3 scripts/check_memory.py COMMANDER_DIR --before` and save its output outside
-the Commander directory before editing. Afterward run
+`python3 scripts/check_memory.py COMMANDER_DIR BEFORE_HASHES --before` saves
+hashes and `BEFORE_HASHES.l1` outside the Commander directory before editing. Then run
 `python3 scripts/check_memory.py COMMANDER_DIR BEFORE_HASHES`. A failed check is unfinished.
 
 Report one short line per Commander: L2/L3 bytes before/after, L1 records

@@ -37,10 +37,13 @@ class CheckMemoryTests(unittest.TestCase):
         self.owner = owner
         self.script = self.root / "skills/commander-memory-cleanup/scripts/check_memory.py"
         self.baseline = self.root / "before.json"
-        status, output = self.run_checker("--before")
+        status, output = self.run_checker(self.baseline, "--before")
         self.assertEqual(status, 0)
-        self.assertEqual(set(json.loads(output)), {"COMMANDER.md", "notes/1-working-memory.md"})
-        self.baseline.write_text(output, encoding="utf-8")
+        self.assertEqual(set(json.loads(output)), {
+            "COMMANDER.md", "notes/1-working-memory.md", "agentcontext/memory/0-observations.jsonl"})
+        self.assertEqual(self.baseline.read_text(), output.strip())
+        self.snapshot = Path(str(self.baseline) + ".l1")
+        self.assertEqual(self.snapshot.read_bytes(), self.contents["agentcontext/memory/0-observations.jsonl"])
 
     def run_checker(self, *args):
         output = io.StringIO()
@@ -92,34 +95,69 @@ class CheckMemoryTests(unittest.TestCase):
         (self.commander / "notes/1-working-memory.md").unlink()
         self.assertEqual(self.run_checker(self.baseline)[0], 1)
 
-    def test_l1_cleanup_and_preserved_story_writes_are_allowed(self):
+    def test_l1_whole_line_removals_are_allowed_and_counted(self):
         path = self.memory / "0-observations.jsonl"
         first, second, third = path.read_bytes().splitlines(keepends=True)
-        for content in (b"", first + third, first + b'{"text":"preserved story"}\n'):
+        for content, removed in ((b"", 3), (first + third, 1), (first + second + third, 0)):
             with self.subTest(content=content):
                 path.write_bytes(content)
-                self.assertEqual(self.run_checker(self.baseline)[0], 0)
+                status, output = self.run_checker(self.baseline)
+                self.assertEqual(status, 0)
+                self.assertIn(f"L1 lines removed: {removed}", output)
+
+    def test_edited_l1_line_fails(self):
+        path = self.memory / "0-observations.jsonl"
+        path.write_bytes(path.read_bytes().replace(b"second", b"edited"))
+        self.assertEqual(self.run_checker(self.baseline)[0], 1)
+
+    def test_added_l1_line_fails(self):
+        path = self.memory / "0-observations.jsonl"
+        path.write_bytes(path.read_bytes() + b'{"text":"added"}\n')
+        self.assertEqual(self.run_checker(self.baseline)[0], 1)
+
+    def test_l1_reorder_duplicate_and_changed_line_ending_fail(self):
+        path = self.memory / "0-observations.jsonl"
+        first, second, third = path.read_bytes().splitlines(keepends=True)
+        for content in (second + first, first + first, first.rstrip(b"\n"), first.replace(b"\n", b"\r\n")):
+            with self.subTest(content=content):
+                path.write_bytes(content)
+                self.assertEqual(self.run_checker(self.baseline)[0], 1)
+
+    def test_l1_snapshot_must_exist_and_stay_unchanged(self):
+        self.snapshot.write_bytes(b"altered snapshot\n")
+        self.assertEqual(self.run_checker(self.baseline)[0], 1)
+        self.snapshot.unlink()
+        self.assertEqual(self.run_checker(self.baseline)[0], 1)
+
+    def test_before_snapshot_must_be_outside_commander(self):
+        inside = self.commander / "before.json"
+        self.assertEqual(self.run_checker(inside, "--before")[0], 1)
+        self.assertFalse(inside.exists())
+        self.assertFalse(Path(str(inside) + ".l1").exists())
 
     def test_rule_candidates_creation_and_edits(self):
         path = self.memory / "RULE_CANDIDATES.md"
         path.write_text("# Proposed rule\n", encoding="utf-8")
         self.assertEqual(self.run_checker(self.baseline)[0], 0)
-        status, output = self.run_checker("--before")
+        status, output = self.run_checker(self.baseline, "--before")
         self.assertEqual(status, 0)
-        self.baseline.write_text(output, encoding="utf-8")
         for content in (b"# Revised proposal\n", b"", b"x" * 65537):
             path.write_bytes(content)
             self.assertEqual(self.run_checker(self.baseline)[0], 0)
 
-    def test_l1_and_rule_candidates_secrets_fail_without_exposure(self):
-        for name in ("0-observations.jsonl", "RULE_CANDIDATES.md"):
-            with self.subTest(name=name):
-                path = self.memory / name
-                path.write_bytes(b"FAKE_SECRET")
-                status, output = self.run_checker(self.baseline)
-                self.assertEqual(status, 1)
-                self.assertNotIn("FAKE_SECRET", output)
-                path.write_bytes(b"")
+    def test_old_l1_secrets_do_not_fail_check(self):
+        path = self.memory / "0-observations.jsonl"
+        path.write_bytes(b'{"text":"FAKE_SECRET"}\n' + path.read_bytes())
+        self.assertEqual(self.run_checker(self.baseline, "--before")[0], 0)
+        status, output = self.run_checker(self.baseline)
+        self.assertEqual(status, 0)
+        self.assertNotIn("FAKE_SECRET", output)
+
+    def test_rule_candidates_secrets_fail_without_exposure(self):
+        (self.memory / "RULE_CANDIDATES.md").write_bytes(b"FAKE_SECRET")
+        status, output = self.run_checker(self.baseline)
+        self.assertEqual(status, 1)
+        self.assertNotIn("FAKE_SECRET", output)
 
     def test_missing_shared_patterns_fails(self):
         self.owner.unlink()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only checks after an agent maintains one Commander's memory."""
+"""Snapshot memory before cleanup and check the result without changing it."""
 
 import argparse
 import hashlib
@@ -33,25 +33,40 @@ def _load_secret_patterns():
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("commander", type=Path)
-    parser.add_argument("before_hashes", type=Path, nargs="?")
+    parser.add_argument("before_hashes", type=Path)
     parser.add_argument("--before", action="store_true")
     args = parser.parse_args(argv)
-    if args.before == (args.before_hashes is not None):
-        parser.error("provide either --before or a before-hashes file")
     try:
+        snapshot = Path(str(args.before_hashes) + ".l1")
+        if any(path.resolve().is_relative_to(args.commander.resolve())
+               for path in (args.before_hashes, snapshot)):
+            raise ValueError("Snapshots must be outside the Commander directory")
         allowed = {MEMORY / name for name in WRITABLE}
         hashes = {str(path.relative_to(args.commander)): hashlib.sha256(path.read_bytes()).hexdigest()
                   for path in args.commander.rglob("*")
                   if path.is_file() and path.relative_to(args.commander) not in allowed}
+        l1 = args.commander / MEMORY / WRITABLE[0]
+        original = l1.read_bytes() if args.before else snapshot.read_bytes()
+        hashes[str(MEMORY / WRITABLE[0])] = hashlib.sha256(original).hexdigest()
         if args.before:
-            print(json.dumps(hashes, sort_keys=True))
+            snapshot.write_bytes(original)
+            encoded = json.dumps(hashes, sort_keys=True)
+            args.before_hashes.write_text(encoded, encoding="utf-8")
+            print(encoded)
             return 0
         before = json.loads(args.before_hashes.read_text(encoding="utf-8"))
         if hashes != before:
-            print("FAIL: files outside the four allowed memory paths changed.", file=sys.stderr)
+            print("FAIL: protected files or the L1 snapshot changed.", file=sys.stderr)
             return 1
+        before_lines = original.splitlines(keepends=True)
+        after_lines = l1.read_bytes().splitlines(keepends=True)
+        remaining = iter(before_lines)
+        if not all(any(line == old for old in remaining) for line in after_lines):
+            print("FAIL: L1 may only lose whole lines in their original order.", file=sys.stderr)
+            return 1
+        removed = len(before_lines) - len(after_lines)
         patterns = _load_secret_patterns()
-        for name in WRITABLE:
+        for name in WRITABLE[1:]:
             path = args.commander / MEMORY / name
             if name == "RULE_CANDIDATES.md" and not path.exists():
                 continue
@@ -65,7 +80,7 @@ def main(argv=None):
     except Exception:
         print("FAIL: files or shared secret patterns are unavailable or invalid.", file=sys.stderr)
         return 1
-    print("PASS: memory checked; all other Commander files unchanged.")
+    print(f"PASS: memory checked; protected files unchanged; L1 lines removed: {removed}.")
     return 0
 
 
