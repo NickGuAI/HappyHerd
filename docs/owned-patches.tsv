@@ -965,3 +965,4 @@ ISSUE_530_TOKENLESS_HANDOFF	code-ready	fix(daemon): require confirmed handoff fo
 ISSUE_530_CHANGELOG_GOLDENS	code-ready	test(changelog): refresh goldens for approved upstream notes	docs/acceptance/issue-287/golden/production-changelog-latest-entries-light-390.png
 ISSUE_530_CONTROL_AGENT_TEST_SCRATCH	code-ready	test(control-agent): initialize isolated scratch before unit tests	server/packages/happyherd-control-agent/vitest.config.ts
 ISSUE_530_CONTROL_AGENT_INTEGRATION_SCRATCH	code-ready	test(control-agent): align integration fixtures with isolated environments	server/packages/happyherd-control-agent/src/happyherd-control-agent.integration.test.ts
+ISSUE_532_PARENT_TURN_NOTICE	code-ready	feat(cli): notify the parent session when a worker finishes a turn	server/packages/happyherd-cli/src/api/apiSession.ts

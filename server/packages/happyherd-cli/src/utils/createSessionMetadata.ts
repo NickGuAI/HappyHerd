@@ -77,6 +77,13 @@ export function providerContinuationMetadataFromEnvironment(): Pick<Metadata, 'c
     return continuedFromSessionId ? { continuedFromSessionId } : {};
 }
 
+/** Reads the parent recorded by `session create --notify-parent`; the provider does not inherit it. */
+export function orchestratorMetadataFromEnvironment(): Pick<Metadata, 'orchestratorSessionId'> {
+    const orchestratorSessionId = process.env.HAPPYHERD_ORCHESTRATOR_SESSION_ID?.trim();
+    delete process.env.HAPPYHERD_ORCHESTRATOR_SESSION_ID;
+    return orchestratorSessionId ? { orchestratorSessionId } : {};
+}
+
 export function sideChatMetadataFromEnvironment(): Pick<Metadata, 'parentSessionId' | 'isSideChat'> {
     const parentSessionId = process.env.HAPPYHERD_FORKED_FROM_SESSION_ID?.trim();
     const isSideChat = process.env.HAPPYHERD_SIDE_CHAT === '1';
@@ -173,6 +180,7 @@ export function createSessionMetadata(opts: CreateSessionMetadataOptions): Sessi
         ...sideChatMetadataFromEnvironment(),
         ...superSessionMetadataFromEnvironment(),
         ...providerContinuationMetadataFromEnvironment(),
+        ...orchestratorMetadataFromEnvironment(),
         ...contextMetadataFromEnvironment(),
         ...automationMetadataFromEnvironment(),
         // A target daemon's validated handoff overrides any caller-supplied

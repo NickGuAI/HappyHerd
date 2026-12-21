@@ -171,6 +171,18 @@ describe('createSessionMetadata', () => {
         expect(metadata.parentSessionId).toBeUndefined();
     });
 
+    it('records the --notify-parent parent from the daemon handoff without passing it on', () => {
+        vi.stubEnv('HAPPYHERD_ORCHESTRATOR_SESSION_ID', 'happyherd-parent');
+
+        const worker = createSessionMetadata({ flavor: 'codex', machineId: 'machine-worker' });
+        const later = createSessionMetadata({ flavor: 'codex', machineId: 'machine-worker' });
+
+        expect(worker.metadata.orchestratorSessionId).toBe('happyherd-parent');
+        expect(worker.metadata.parentSessionId).toBeUndefined();
+        expect(later.metadata.orchestratorSessionId).toBeUndefined();
+        expect(process.env.HAPPYHERD_ORCHESTRATOR_SESSION_ID).toBeUndefined();
+    });
+
     it('sets metadata.isSideChat when the session is a side chat', () => {
         const { metadata } = createSessionMetadata({
             flavor: 'claude',
