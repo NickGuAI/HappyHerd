@@ -23,11 +23,13 @@ class CheckMemoryTests(unittest.TestCase):
         self.memory.mkdir(parents=True)
         self.contents = {
             "COMMANDER.md": b"# Fixture commander\n",
-            "agentcontext/memory/0-observations.jsonl": b"",
+            "agentcontext/memory/0-observations.jsonl": b'{"text":"first"}\n{"text":"second"}\n{"text":"third"}\n',
             "agentcontext/memory/1-working-memory.md": b"# Current work\n",
             "agentcontext/memory/2-long-term-memory.md": b"# Durable lesson\n",
+            "notes/1-working-memory.md": b"Protected source\n",
         }
         for name, content in self.contents.items():
+            (self.commander / name).parent.mkdir(parents=True, exist_ok=True)
             (self.commander / name).write_bytes(content)
         owner = self.root / "skills/systemops-preserve-ai-state/scripts/secret_patterns.py"
         owner.parent.mkdir(parents=True)
@@ -37,8 +39,7 @@ class CheckMemoryTests(unittest.TestCase):
         self.baseline = self.root / "before.json"
         status, output = self.run_checker("--before")
         self.assertEqual(status, 0)
-        self.assertEqual(set(json.loads(output)), set(self.contents) - {
-            "agentcontext/memory/1-working-memory.md", "agentcontext/memory/2-long-term-memory.md"})
+        self.assertEqual(set(json.loads(output)), {"COMMANDER.md", "notes/1-working-memory.md"})
         self.baseline.write_text(output, encoding="utf-8")
 
     def run_checker(self, *args):
@@ -75,13 +76,50 @@ class CheckMemoryTests(unittest.TestCase):
         path.write_text("é" * 32769, encoding="utf-8")
         self.assertEqual(self.run_checker(self.baseline)[0], 1)
 
-    def test_changed_immutable_files(self):
-        for name in ("COMMANDER.md", "agentcontext/memory/0-observations.jsonl"):
+    def test_changed_protected_files_fail(self):
+        for name in ("COMMANDER.md", "notes/1-working-memory.md"):
             with self.subTest(name=name):
                 path = self.commander / name
                 path.write_bytes(b"changed\n")
                 self.assertEqual(self.run_checker(self.baseline)[0], 1)
                 path.write_bytes(self.contents[name])
+
+    def test_added_and_deleted_protected_files_fail(self):
+        added = self.commander / "RULE_CANDIDATES.md"
+        added.write_bytes(b"Outside the allowed memory directory\n")
+        self.assertEqual(self.run_checker(self.baseline)[0], 1)
+        added.unlink()
+        (self.commander / "notes/1-working-memory.md").unlink()
+        self.assertEqual(self.run_checker(self.baseline)[0], 1)
+
+    def test_l1_cleanup_and_preserved_story_writes_are_allowed(self):
+        path = self.memory / "0-observations.jsonl"
+        first, second, third = path.read_bytes().splitlines(keepends=True)
+        for content in (b"", first + third, first + b'{"text":"preserved story"}\n'):
+            with self.subTest(content=content):
+                path.write_bytes(content)
+                self.assertEqual(self.run_checker(self.baseline)[0], 0)
+
+    def test_rule_candidates_creation_and_edits(self):
+        path = self.memory / "RULE_CANDIDATES.md"
+        path.write_text("# Proposed rule\n", encoding="utf-8")
+        self.assertEqual(self.run_checker(self.baseline)[0], 0)
+        status, output = self.run_checker("--before")
+        self.assertEqual(status, 0)
+        self.baseline.write_text(output, encoding="utf-8")
+        for content in (b"# Revised proposal\n", b"", b"x" * 65537):
+            path.write_bytes(content)
+            self.assertEqual(self.run_checker(self.baseline)[0], 0)
+
+    def test_l1_and_rule_candidates_secrets_fail_without_exposure(self):
+        for name in ("0-observations.jsonl", "RULE_CANDIDATES.md"):
+            with self.subTest(name=name):
+                path = self.memory / name
+                path.write_bytes(b"FAKE_SECRET")
+                status, output = self.run_checker(self.baseline)
+                self.assertEqual(status, 1)
+                self.assertNotIn("FAKE_SECRET", output)
+                path.write_bytes(b"")
 
     def test_missing_shared_patterns_fails(self):
         self.owner.unlink()

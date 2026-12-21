@@ -41,7 +41,7 @@ skill or skills required by the current evidence.
 | Move a self-hosted server and its data to another host, keeping its address | [`happyherd-migrate-server`](skills/happyherd-migrate-server/SKILL.md) |
 | Add, change, test, or diagnose a provider vertical slice | [`happyherd-update-provider`](skills/happyherd-update-provider/SKILL.md) |
 | Gate a safeguarded Human turn when HappyHerd injects the skill | [`happyherd-user-safeguard`](skills/happyherd-user-safeguard/SKILL.md) |
-| Clean every Commander's L2/L3 memory in one agent session | [`commander-memory-cleanup`](skills/commander-memory-cleanup/SKILL.md) |
+| Clean Commander memory and propose rules for user approval | [`commander-memory-cleanup`](skills/commander-memory-cleanup/SKILL.md) |
 
 `systemops-establish-ground-truth`, `engineering-review`,
 `engineering-verify-change`, and `marketing-review-ux` are shared dependencies,
