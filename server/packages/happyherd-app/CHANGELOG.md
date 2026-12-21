@@ -1,3 +1,8 @@
+# December 21 — Keep running sessions through the daemon update
+
+- Sessions that were running before you update to a daemon with control tokens stay connected. After the new daemon starts they register with it again within a few seconds and appear in `happyherd daemon list`; you no longer need to finish them before updating.
+- A message sent to a session whose provider is still running, but that has not registered with the daemon yet, no longer starts a second copy of that provider. The message stays queued and the command reports that the session may still be running.
+
 # December 21 — Workers tell their parent when a turn ends
 
 - `happyherd session create --local --notify-parent`, run from inside a HappyHerd session, makes that session the new session's parent. After each turn of the new session, the parent gets a short message naming it and the `happyherd session inspect` command to read it, so the worker no longer sends one itself. Both sessions must be on the same machine; sessions created without the option send nothing.

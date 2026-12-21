@@ -331,11 +331,24 @@ export async function readDaemonState(): Promise<DaemonLocallyPersistedState | n
  * Write daemon state to local file (synchronously for atomic operation)
  */
 export function writeDaemonState(state: DaemonLocallyPersistedState & { controlToken: string }): void {
+  writeStateFile(configuration.daemonStateFile, state);
+}
+
+/**
+ * Point sessions started by a CLI without control tokens at this daemon. They
+ * read only the legacy file, so it records where to register and never a token.
+ */
+export function writeLegacyDaemonState(state: DaemonLocallyPersistedState): void {
+  const { pid, httpPort, startTime, startedWithCliVersion, instanceId, daemonLogPath } = state;
+  writeStateFile(configuration.legacyDaemonStateFile, { pid, httpPort, startTime, startedWithCliVersion, instanceId, daemonLogPath });
+}
+
+function writeStateFile(path: string, state: DaemonLocallyPersistedState): void {
   // Publish complete snapshots: readers must not mistake a partial heartbeat for missing auth.
-  const tmpFile = `${configuration.daemonStateFile}.${randomUUID()}.tmp`;
+  const tmpFile = `${path}.${randomUUID()}.tmp`;
   try {
     writeFileSync(tmpFile, JSON.stringify(state, null, 2), { mode: 0o600, flag: 'wx' });
-    renameSync(tmpFile, configuration.daemonStateFile);
+    renameSync(tmpFile, path);
   } finally {
     if (existsSync(tmpFile)) unlinkSync(tmpFile);
   }
@@ -368,7 +381,8 @@ function daemonLockRecords(pid: number): boolean {
  */
 export async function clearDaemonState(owner?: DaemonInstance): Promise<void> {
   if (owner && !daemonStateRecords(owner)) return;
-  for (const path of [configuration.daemonStateFile, configuration.legacyDaemonStateFile]) {
+  // Remove legacy first: a new CLI must never see only the tokenless file of a live daemon.
+  for (const path of [configuration.legacyDaemonStateFile, configuration.daemonStateFile]) {
     if (existsSync(path)) await unlink(path);
   }
   // Also clean up lock file if it exists (for stale cleanup)
