@@ -32,6 +32,18 @@ describe('native resume cancellation receipt', () => {
     });
   });
 
+  it('exposes the hosted session ID to the provider it starts', async () => {
+    vi.stubEnv('HAPPYHERD_SESSION_ID', 'inherited-from-elsewhere');
+    try {
+      vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ status: 'ok' }) })));
+      vi.spyOn(process, 'kill').mockReturnValue(true);
+      await notifyDaemonSessionStarted('hosted-session', { hostPid: 123 } as Metadata);
+      expect(process.env.HAPPYHERD_SESSION_ID).toBe('hosted-session');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('sends current metadata and its receipt on the existing re-registration', async () => {
     const fetch = vi.fn(async () => ({ ok: true, json: async () => ({ status: 'ok' }) }));
     vi.stubGlobal('fetch', fetch);

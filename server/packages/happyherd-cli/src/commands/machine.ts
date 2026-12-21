@@ -104,6 +104,7 @@ type SessionCreateOptions = {
   commanderId?: string;
   projectId?: string;
   isSuperSession: boolean;
+  orchestratorSessionId?: string;
   createDirectory: boolean;
   json: boolean;
 };
@@ -157,7 +158,8 @@ Usage:
   happyherd session inspect SESSION_ID [--limit 1..100] [--json]
   happyherd session set-settings <session-id> [--model MODEL] [--effort EFFORT] [--permission MODE] [--json]
   happyherd session create --local --path ABSOLUTE_PATH --provider PROVIDER \\
-    [--model MODEL] [--effort EFFORT] [--permission MODE] [--commander ID] [--project PROJECT_ID] [--json]
+    [--model MODEL] [--effort EFFORT] [--permission MODE] [--commander ID] [--project PROJECT_ID] \\
+    [--notify-parent] [--json]
   happyherd session create --machine ID_OR_HOST --path ABSOLUTE_PATH --provider PROVIDER \\
     [--model MODEL] [--effort EFFORT] [--permission MODE] [--commander ID] [--project PROJECT_ID] \\
     [--super-session] [--create-dir] [--json]
@@ -185,6 +187,10 @@ persistent Super Session. This option (--super-session) requires --commander.
 For reassignment, set-commander resolves the ID on the owning machine's canonical
 registry, or none detaches the Commander. Reassignment or detachment takes effect
 when the session is next resumed, without altering any live conversation context.
+
+--notify-parent, run from inside a HappyHerd session on this machine, makes
+that session the new session's parent: after each turn of the new session, the
+parent gets a short message naming it and how to inspect it. It needs --local.
 
 Projects are existing account Projects. List them with "happyherd project list";
 use an exact Project ID with --project or set-project, or "none" to clear.
@@ -253,11 +259,11 @@ function optionalFlag(flags: ParsedFlags, name: string): string | undefined {
   return value.trim();
 }
 
-export function parseSessionCreateOptions(args: string[]): SessionCreateOptions {
+export function parseSessionCreateOptions(args: string[], env: NodeJS.ProcessEnv = process.env): SessionCreateOptions {
   const flags = parseFlags(
     args,
     new Set(['machine', 'path', 'provider', 'model', 'effort', 'permission', 'commander', 'project']),
-    new Set(['super-session', 'create-dir', 'json', 'local']),
+    new Set(['super-session', 'create-dir', 'json', 'local', 'notify-parent']),
   );
   if (flags.local === true && flags.machine !== undefined) {
     throw new Error('--local and --machine cannot be combined');
@@ -273,6 +279,12 @@ export function parseSessionCreateOptions(args: string[]): SessionCreateOptions 
   if (isSuperSession && !commanderId) {
     throw new Error('--super-session requires --commander');
   }
+  let orchestratorSessionId: string | undefined;
+  if (flags['notify-parent'] === true) {
+    if (flags.local !== true) throw new Error('--notify-parent requires --local: the parent must be a session on this machine');
+    orchestratorSessionId = env.HAPPYHERD_SESSION_ID?.trim();
+    if (!orchestratorSessionId) throw new Error('--notify-parent must run inside a HappyHerd session (HAPPYHERD_SESSION_ID is not set)');
+  }
   return {
     machineSelector,
     ...(flags.local === true ? { local: true } : {}),
@@ -284,6 +296,7 @@ export function parseSessionCreateOptions(args: string[]): SessionCreateOptions 
     commanderId,
     projectId: optionalFlag(flags, 'project'),
     isSuperSession,
+    ...(orchestratorSessionId ? { orchestratorSessionId } : {}),
     createDirectory: flags['create-dir'] === true,
     json: flags.json === true,
   };
@@ -933,7 +946,12 @@ export async function handleSessionCommand(
       ...(options.permission ? { permissionMode: options.permission } : {}),
       ...(options.commanderId ? { commanderId: options.commanderId } : {}),
       ...(options.isSuperSession ? { isSuperSession: true } : {}),
+      ...(options.orchestratorSessionId ? { orchestratorSessionId: options.orchestratorSessionId } : {}),
     });
+    const notice = created.orchestratorSessionId ? { orchestratorSessionId: created.orchestratorSessionId } : {};
+    const noticeLine = () => {
+      if (created.orchestratorSessionId) outputFor(dependencies)(`Notifies parent session ${created.orchestratorSessionId} after each turn`);
+    };
     if (selectedProject) {
       try {
         const assigned = await controlCall(() => client!.setSessionProject(created.sessionId, selectedProject!.id));
@@ -951,12 +969,14 @@ export async function handleSessionCommand(
           commander,
           project,
           ...(created.superSession ? { superSession: true } : {}),
+          ...notice,
         };
         if (options.json) outputFor(dependencies)(JSON.stringify(receipt));
         else {
           outputFor(dependencies)(`Created HappyHerd session ${created.sessionId} on ${created.machine.host} (${created.machine.id})`);
           outputFor(dependencies)(`Project: ${project!.name} (${project!.id})`);
           if (commander) outputFor(dependencies)(`Commander: ${commanderLabel(commander)}`);
+          noticeLine();
         }
         return;
       } catch (error) {
@@ -967,6 +987,7 @@ export async function handleSessionCommand(
           settings: created.settings,
           commander: created.commander,
           ...(created.superSession ? { superSession: true } : {}),
+          ...notice,
         }, selectedProject, error, dependencies, options.json);
         return;
       }
@@ -981,9 +1002,13 @@ export async function handleSessionCommand(
       commander: created.commander,
       project: null,
       ...(created.superSession ? { superSession: true } : {}),
+      ...notice,
     };
     if (options.json) outputFor(dependencies)(JSON.stringify(receipt));
-    else outputFor(dependencies)(`Created HappyHerd session ${created.sessionId} on ${created.machine.host} (${created.machine.id})`);
+    else {
+      outputFor(dependencies)(`Created HappyHerd session ${created.sessionId} on ${created.machine.host} (${created.machine.id})`);
+      noticeLine();
+    }
     return;
   }
   const remoteClient = client!;

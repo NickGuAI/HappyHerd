@@ -18,7 +18,8 @@ const {
     mockAxiosPut,
     mockBackoff,
     mockDelay,
-    mockShouldReconnect
+    mockShouldReconnect,
+    mockSendLocalSessionMessage
 } = vi.hoisted(() => ({
     mockIo: vi.fn(),
     mockAxiosGet: vi.fn(),
@@ -36,7 +37,15 @@ const {
         throw lastError;
     }),
     mockDelay: vi.fn(async () => undefined),
-    mockShouldReconnect: vi.fn(() => true)
+    mockShouldReconnect: vi.fn(() => true),
+    mockSendLocalSessionMessage: vi.fn(async (request: { sessionId: string; messageId: string }) => ({
+        schemaVersion: 1 as const, type: 'session-message' as const, success: true,
+        status: 'queued' as const, sessionId: request.sessionId, messageId: request.messageId, seq: 1,
+    })),
+}));
+
+vi.mock('@/daemon/localSessionClient', () => ({
+    sendLocalSessionMessage: mockSendLocalSessionMessage
 }));
 
 vi.mock('socket.io-client', () => ({
@@ -743,6 +752,66 @@ describe('ApiSessionClient v3 messages API migration', () => {
         expect(secondPayload).toEqual(firstPayload);
         expect((client as any).pendingOutbox).toHaveLength(0);
         expect((client as any).lastReceivedSeq).toBe(0);
+    });
+
+    it('tells the --notify-parent parent after a ready event, once the turn is saved', async () => {
+        const client = new ApiSessionClient('fake-token', {
+            ...session,
+            metadata: { ...session.metadata, orchestratorSessionId: 'parent-session', summary: { text: 'Fix the tracker', updatedAt: 1 } },
+        });
+        mockAxiosPost.mockResolvedValue({ data: { messages: [] } });
+
+        client.sendSessionEvent({ type: 'ready' }, 'ready-1');
+
+        await waitForCheck(() => {
+            expect(mockSendLocalSessionMessage).toHaveBeenCalledOnce();
+        });
+        expect(mockSendLocalSessionMessage).toHaveBeenCalledWith({
+            sessionId: 'parent-session',
+            messageId: 'turn-end-test-session-id-ready-1',
+            text: 'Worker session test-session-id (Fix the tracker) finished a turn.\n'
+                + 'Read it with: happyherd session inspect test-session-id --json',
+            unlessArchived: true,
+        });
+        expect(mockAxiosPost.mock.invocationCallOrder[0]).toBeLessThan(mockSendLocalSessionMessage.mock.invocationCallOrder[0]);
+        expect((client as any).pendingOutbox).toHaveLength(0);
+    });
+
+    it('tells the parent when a Claude turn closes, and only for a turn that was open', async () => {
+        const client = new ApiSessionClient('fake-token', {
+            ...session,
+            metadata: { ...session.metadata, orchestratorSessionId: 'parent-session' },
+        });
+        mockAxiosPost.mockResolvedValue({ data: { messages: [] } });
+
+        client.closeClaudeSessionTurn('completed');
+        client.sendClaudeSessionMessage({
+            type: 'assistant',
+            uuid: 'assistant-1',
+            message: { id: 'provider-message-1', model: 'claude-test', content: [{ type: 'text', text: 'done' }] },
+        } as any);
+        const turnId = (client as any).claudeSessionProtocolState.currentTurnId;
+        client.closeClaudeSessionTurn('completed');
+
+        await waitForCheck(() => {
+            expect(mockSendLocalSessionMessage).toHaveBeenCalledOnce();
+        });
+        expect(mockSendLocalSessionMessage).toHaveBeenCalledWith(expect.objectContaining({
+            sessionId: 'parent-session',
+            messageId: `turn-end-test-session-id-${turnId}`,
+        }));
+    });
+
+    it('sends no parent notice for a session created without --notify-parent', async () => {
+        const client = new ApiSessionClient('fake-token', session);
+        mockAxiosPost.mockResolvedValue({ data: { messages: [] } });
+
+        client.sendSessionEvent({ type: 'ready' });
+
+        await waitForCheck(() => {
+            expect((client as any).pendingOutbox).toHaveLength(0);
+        });
+        expect(mockSendLocalSessionMessage).not.toHaveBeenCalled();
     });
 
     it('sends claude user text as modern session envelope', async () => {

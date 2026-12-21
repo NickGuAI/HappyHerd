@@ -126,6 +126,10 @@ export async function notifyDaemonSessionStarted(
   nativeResumeId?: string,
   nativeResumeFailed?: boolean,
 ): Promise<{ error?: string } | any> {
+  // Every session host reports its session here before it starts its provider.
+  // The provider and its tools inherit the ID, so `session create --notify-parent`
+  // run from inside this session knows which session is the parent.
+  process.env.HAPPYHERD_SESSION_ID = sessionId;
   // Retry briefly — ensureDaemonRunning already waits for readiness, but we may
   // race a daemon that is mid-restart (version upgrade, crash recovery). Without
   // this, the session's encryption data never reaches the daemon and the mobile

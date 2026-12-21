@@ -357,6 +357,18 @@ describe('machine and session command parsing', () => {
     expect(parseSessionCreateOptions(sessionArgs('--commander', 'athena', '--project', 'project-one')))
       .toMatchObject({ commanderId: 'athena', projectId: 'project-one' });
   });
+
+  it('records the calling session as parent only for a local --notify-parent create', () => {
+    const local = ['--local', '--path', '/srv/project', '--provider', 'claude'];
+    expect(parseSessionCreateOptions([...local, '--notify-parent'], { HAPPYHERD_SESSION_ID: ' parent-session ' }))
+      .toMatchObject({ local: true, orchestratorSessionId: 'parent-session' });
+    expect(parseSessionCreateOptions(local, { HAPPYHERD_SESSION_ID: 'parent-session' }))
+      .not.toHaveProperty('orchestratorSessionId');
+    expect(() => parseSessionCreateOptions([...local, '--notify-parent'], {}))
+      .toThrow('--notify-parent must run inside a HappyHerd session');
+    expect(() => parseSessionCreateOptions(sessionArgs('--notify-parent'), { HAPPYHERD_SESSION_ID: 'parent-session' }))
+      .toThrow('--notify-parent requires --local');
+  });
 });
 
 describe('machine discovery and resolution', () => {
@@ -834,6 +846,33 @@ describe('remote tracked session creation', () => {
     expect(createLocalSession).toHaveBeenCalledOnce();
     expect(fake.setSessionProject).toHaveBeenCalledOnce();
     expect(setExitCode).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it('passes the calling session to the local daemon and reports it as the parent', async () => {
+    vi.stubEnv('HAPPYHERD_SESSION_ID', 'parent-session');
+    try {
+      const createLocalSession = vi.fn(async (request: { orchestratorSessionId?: string }) => ({
+        success: true as const, sessionId: 'worker-session', machine: { id: 'machine-local', host: 'workstation', platform: 'linux' },
+        path: '/srv/project', settings: { provider: 'claude' as const, model: 'opus', effort: null, permission: 'default' },
+        commander: null, orchestratorSessionId: request.orchestratorSessionId,
+      }));
+      const output = vi.fn();
+      await handleSessionCommand([
+        'create', '--local', '--path', '/srv/project', '--provider', 'claude', '--notify-parent', '--json',
+      ], { createLocalSession, output });
+      expect(createLocalSession).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ orchestratorSessionId: 'parent-session' }));
+      expect(JSON.parse(output.mock.calls[0][0] as string)).toMatchObject({
+        type: 'session-created', sessionId: 'worker-session', orchestratorSessionId: 'parent-session',
+      });
+
+      const text = vi.fn();
+      await handleSessionCommand([
+        'create', '--local', '--path', '/srv/project', '--provider', 'claude', '--notify-parent',
+      ], { createLocalSession, output: text });
+      expect(text.mock.calls.flat()).toContain('Notifies parent session parent-session after each turn');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('keeps retained auth commands private and explains explicit directory approval', async () => {

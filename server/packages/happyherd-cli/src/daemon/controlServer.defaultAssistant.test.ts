@@ -37,12 +37,13 @@ describe('local Assistant and confirmed creation control routes', () => {
     const request = {
       directory: '/home/test', agent: 'codex', commanderId: 'assistant', isSuperSession: true,
       approvedNewDirectoryCreation: false, modelMode: 'provider-default', effortLevel: 'medium', permissionMode: 'safe-yolo',
+      orchestratorSessionId: 'parent-session',
     };
     const receipt = {
       success: true, sessionId: 'created', machine: { id: 'machine', host: 'host', platform: 'linux' }, path: '/home/test',
       settings: { provider: 'codex', model: 'provider-default', effort: 'medium', permission: 'safe-yolo' },
       commander: { id: 'assistant', name: 'Assistant', path: '/context/COMMANDER.md', workspace: '/home/test', agentContextPath: '/context/agentcontext' },
-      superSession: true,
+      superSession: true, orchestratorSessionId: 'parent-session',
     };
     const createLocalSession = vi.fn(async () => ({ ...receipt, encryptionKey: 'must-not-leave-daemon' }));
     const { post, spawnSession } = await fixture({ createLocalSession });

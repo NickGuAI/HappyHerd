@@ -525,7 +525,8 @@ Project keeps its tasks in one place there: a TickTick list, or a GitHub
 repository. Both are kept with the account and read through the account-control
 link (happyherd machine auth login). show prints the tracker and each Project's
 place, or one Project's (by Project ID or name), with null for what is not
-chosen. It changes nothing.
+chosen. A Project the account does not have is an error (exit 1). It changes
+nothing.
 Choose or change them by running happyherd setup in a terminal, or with
 happyherd setup --tracker ticktick|github and --project PROJECT --place PLACE.
 Read and write tasks with the tracker's own tool: ticktick or gh.`;
@@ -729,7 +730,7 @@ export async function handleIntegrationCommand(args: string[]): Promise<void> {
     });
 }
 
-export async function handleTrackerCommand(args: string[]): Promise<void> {
+export async function handleTrackerCommand(args: string[], dependencies: Pick<SetupDependencies, 'listProjects'> = {}): Promise<void> {
     const json = args.includes('--json');
     await reportErrors(json, async () => {
         const { values, positionals } = parseArgs({
@@ -749,8 +750,16 @@ export async function handleTrackerCommand(args: string[]): Promise<void> {
             .sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
         const line = (project: { name: string; place: string | null }) => `${project.name}: ${project.place ?? 'not chosen'}`;
         if (values.project !== undefined) {
-            const project = findProject(projects, values.project) ?? null;
-            console.log(json ? JSON.stringify({ tracker, project }) : project ? line(project) : `No place is chosen for Project ${values.project}.`);
+            // A Project with no saved place is looked up in the account, so an unknown one is an error.
+            let project = findProject(projects, values.project);
+            if (!project) {
+                const known = findProject(await (dependencies.listProjects ?? listAccountProjects)(), values.project);
+                if (!known) throw new Error(`No Project ${values.project} in this account. Run happyherd project list.`);
+                // A place is saved under the Project's ID, with its name from the last setup run.
+                const saved = projects.find((entry) => entry.id === known.id);
+                project = { id: known.id, name: known.name, place: saved?.place ?? null };
+            }
+            console.log(json ? JSON.stringify({ tracker, project }) : line(project));
             return;
         }
         if (json) {

@@ -161,7 +161,8 @@ syncs, so every machine reads the same values. Listing the Projects and
 reading or saving these needs the account-control link (happyherd machine auth
 login); without it setup names that step and tracker show exits 1.
 tracker show prints the tracker and each Project's place, or one Project's with
---project (ID or name); null means not chosen.
+--project (ID or name); null means not chosen, and a Project the account does
+not have exits 1.
 
 An agent always passes --json. setup then starts no sign-in and asks nothing:
 it returns status, each integration's state (ready, not-signed-in or
