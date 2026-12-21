@@ -395,7 +395,6 @@ export async function checkIfDaemonRunningAndCleanupStaleState(observer?: (obser
     await discardStaleState(state);
     return finish(false, 'process-check-failed');
   }
-  let stale = false;
   try {
     const response = await postToControlServer(state, state.controlToken ? '/list' : '/status', {}, 5000);
     if (response.ok) {
@@ -405,22 +404,17 @@ export async function checkIfDaemonRunningAndCleanupStaleState(observer?: (obser
         : 'connected' in body && typeof body.connected === 'boolean')) {
         return finish(!!state.controlToken, state.controlToken ? 'http-ok' : 'http-request-failed');
       }
-      stale = true;
-    } else stale = response.status === 401 || response.status === 404;
-  } catch (error) {
-    const cause = error instanceof Error ? error.cause : undefined;
-    stale = error instanceof SyntaxError || (error as NodeJS.ErrnoException)?.code === 'ECONNREFUSED' ||
-      (cause as NodeJS.ErrnoException)?.code === 'ECONNREFUSED';
-    if (state.controlToken && error instanceof Error && error.name === 'TimeoutError') {
-      // A busy daemon still owns its sessions. This is liveness evidence only:
-      // every later control request must independently authenticate with its token.
-      const identity = await identifyRecordedDaemon(state.pid);
-      if (identity === 'daemon') return finish(true, 'accepted-after-http-request-failed');
-      if (identity === 'unverified') return finish(true, 'accepted-without-process-identity');
-      stale = true;
     }
+  } catch {
+    // Failed or malformed control is not evidence that the recorded owner is gone.
   }
-  if (stale) await discardStaleState(state);
+  // Preserve the owner on every unsuccessful probe, not only timeouts. This is
+  // liveness evidence, never permission to control it: every later request must
+  // still authenticate and receive its own successful response.
+  const identity = await identifyRecordedDaemon(state);
+  if (identity === 'daemon') return finish(true, 'accepted-after-http-request-failed');
+  if (identity === 'unverified') return finish(true, 'accepted-without-process-identity');
+  await discardStaleState(state);
   return finish(false, 'http-request-failed');
 }
 
@@ -429,8 +423,8 @@ export async function checkIfDaemonRunningAndCleanupStaleState(observer?: (obser
  * that wrote the state file, another process or none, or `unverified` when
  * `ps` cannot answer.
  */
-async function identifyRecordedDaemon(pid: number): Promise<'daemon' | 'other' | 'unverified'> {
-  const identity = await readProcessIdentity(pid);
+async function identifyRecordedDaemon(state: DaemonLocallyPersistedState): Promise<'daemon' | 'other' | 'unverified'> {
+  const identity = await readProcessIdentity(state.pid);
   if (identity.status === 'unavailable') return 'unverified';
   // No process has this ID: it exited, or on Linux it names a thread of
   // another process, which `kill(pid, 0)` cannot tell apart.
@@ -441,7 +435,8 @@ async function identifyRecordedDaemon(pid: number): Promise<'daemon' | 'other' |
   // heartbeat, so a process that started after the last write is a later one.
   let stateWrittenAtMs: number;
   try {
-    stateWrittenAtMs = (await stat(configuration.daemonStateFile)).mtimeMs;
+    const path = state.controlToken ? configuration.daemonStateFile : configuration.legacyDaemonStateFile;
+    stateWrittenAtMs = (await stat(path)).mtimeMs;
   } catch {
     return 'unverified';
   }
