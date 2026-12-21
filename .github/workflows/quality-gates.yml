@@ -107,6 +107,8 @@ jobs:
       - name: Verify community contract
         run: node scripts/verify-community-contract.mjs
       - name: Verify public repository boundary
+        env:
+          HAPPYHERD_BOUNDARY_EXTRA_MARKERS: ${{ secrets.HAPPYHERD_BOUNDARY_EXTRA_MARKERS }}
         run: |
           node scripts/test-public-boundary.mjs
           node scripts/verify-public-boundary.mjs

@@ -968,3 +968,4 @@ ISSUE_530_CONTROL_AGENT_INTEGRATION_SCRATCH	code-ready	test(control-agent): alig
 ISSUE_532_PARENT_TURN_NOTICE	code-ready	feat(cli): notify the parent session when a worker finishes a turn	server/packages/happyherd-cli/src/api/apiSession.ts
 ISSUE_532_TRACKER_UNKNOWN_PROJECT	code-ready	fix(cli): reject an unknown Project in tracker show	server/packages/happyherd-cli/src/commands/setup.ts
 ISSUE_532_CHANGELOG_GOLDENS	code-ready	test(changelog): refresh parent turn notice release note baselines	docs/acceptance/issue-287/golden/production-changelog-latest-entries-light-390.png
+CI_OWNED_SIGNATURE_BASELINE	code-ready	chore(ci): pin owned-commit signature baseline	scripts/test-public-boundary.mjs
