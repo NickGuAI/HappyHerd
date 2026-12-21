@@ -970,3 +970,4 @@ ISSUE_532_TRACKER_UNKNOWN_PROJECT	code-ready	fix(cli): reject an unknown Project
 ISSUE_532_CHANGELOG_GOLDENS	code-ready	test(changelog): refresh parent turn notice release note baselines	docs/acceptance/issue-287/golden/production-changelog-latest-entries-light-390.png
 ISSUE_534_LEGACY_SESSION_HANDOFF	code-ready	fix(daemon): keep running sessions through the control-token daemon update	server/packages/happyherd-cli/src/daemon/legacySessionRegistration.ts
 ISSUE_534_LEGACY_REGISTRATION_BOUNDS	code-ready	fix(daemon): bound legacy session registration and old CLI force-kill	server/packages/happyherd-cli/src/persistence.ts
+ISSUE_534_CHANGELOG_GOLDENS	code-ready	test(changelog): refresh daemon update release note baselines	docs/acceptance/issue-287/golden/production-changelog-latest-entries-light-390.png
