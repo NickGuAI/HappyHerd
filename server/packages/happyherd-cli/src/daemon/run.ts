@@ -223,12 +223,13 @@ function credentialProviderForAgent(agent: SpawnSessionOptions['agent']): Creden
   return null;
 }
 
+// Sessions from a CLI without control tokens poll for a new daemon every 5 s.
+const LEGACY_SESSION_REGISTRATION_WINDOW_MS = 60_000;
+
 // Prepare initial metadata
 // Suffix host with `-dev` for the HAPPYHERD_VARIANT=dev variant so the dev daemon
 // is visually distinct from the stable one in the machine list (they otherwise
 // share the same hostname and look identical).
-// Sessions from a CLI without control tokens poll for a new daemon every 5 s.
-const LEGACY_SESSION_REGISTRATION_WINDOW_MS = 2 * 60_000;
 const hostSuffix = process.env.HAPPYHERD_VARIANT === 'dev' ? '-dev' : '';
 const initialCLIAvailability = detectCLIAvailability();
 export const initialMachineMetadata: MachineMetadata = {
@@ -414,6 +415,7 @@ export async function startDaemon(): Promise<void> {
     // Sessions started by a CLI without control tokens re-register without one,
     // within seconds of finding daemon.state.json. Open that only briefly.
     let legacyRegistrationOpenUntilMs = 0;
+    let legacyRegistrationWindow: ReturnType<typeof setTimeout> | undefined;
     const admitLegacySessionRegistration = createLegacySessionRegistrationAdmission({
       storedSessions: persisted, bootTimeMs,
       daemonStartedAtMs: Date.now() - process.uptime() * 1000,
@@ -2164,6 +2166,11 @@ export async function startDaemon(): Promise<void> {
     if (admitLegacySessionRegistration) {
       writeLegacyDaemonState(fileState);
       legacyRegistrationOpenUntilMs = Date.now() + LEGACY_SESSION_REGISTRATION_WINDOW_MS;
+      // An older CLI binary can misjudge or force-stop a daemon it finds there.
+      legacyRegistrationWindow = setTimeout(() => {
+        clearLegacyDaemonState({ pid: process.pid, instanceId: daemonInstanceId });
+      }, LEGACY_SESSION_REGISTRATION_WINDOW_MS);
+      legacyRegistrationWindow.unref?.();
     }
     logger.debug('[DAEMON RUN] Daemon state written');
 
@@ -2923,11 +2930,6 @@ export async function startDaemon(): Promise<void> {
         return;
       }
 
-      if (legacyRegistrationOpenUntilMs > 0 && Date.now() >= legacyRegistrationOpenUntilMs) {
-        legacyRegistrationOpenUntilMs = 0;
-        clearLegacyDaemonState({ pid: process.pid, instanceId: daemonInstanceId });
-      }
-
       // Heartbeat
       try {
         const updatedState: DaemonLocallyPersistedState & { controlToken: string } = {
@@ -2960,6 +2962,7 @@ export async function startDaemon(): Promise<void> {
         clearInterval(restartOnStaleVersionAndHeartbeat);
         logger.debug('[DAEMON RUN] Health check interval cleared');
       }
+      clearTimeout(legacyRegistrationWindow);
 
       // Update daemon state before shutting down
       await apiMachine.updateDaemonState((state: DaemonState | null) => ({

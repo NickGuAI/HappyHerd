@@ -227,7 +227,7 @@ look only for `daemon.state.json` and register without a token:
 ```text
 old session ──poll daemon.state.json every 5 s──▶ new daemon port
             ──POST /session-started, no token──▶ admitted only if
-                 within 2 minutes of daemon start
+                 within 60 s of daemon start
                  + session stored before this daemon started
                  + its stored session key
                  + a live process of this user started before this daemon
@@ -237,7 +237,7 @@ everything else without the token ──▶ 401
 - When it stored sessions during this machine boot, the new daemon writes
   `daemon.state.json` (no token, dated 1970 so an old CLI never force-kills the
   daemon) next to `daemon.control.json`. Old sessions re-register within one
-  5-second poll; `daemon list` then shows their IDs again. After 2 minutes the
+  5-second poll; `daemon list` then shows their IDs again. After 60 seconds the
   daemon refuses tokenless registration and removes the file; a session that
   missed it stays untracked until it restarts on the new CLI.
 - Until a session re-registers, a send to it does not start a second provider
