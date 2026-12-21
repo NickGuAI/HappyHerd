@@ -6,7 +6,7 @@
 
 import { FileHandle } from 'node:fs/promises'
 import { readFile, writeFile, mkdir, open, unlink, rename, stat } from 'node:fs/promises'
-import { existsSync, writeFileSync, readFileSync, unlinkSync, renameSync, linkSync, statSync } from 'node:fs'
+import { existsSync, writeFileSync, readFileSync, unlinkSync, renameSync, linkSync, statSync, utimesSync } from 'node:fs'
 import { constants } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import os from 'node:os'
@@ -340,14 +340,27 @@ export function writeDaemonState(state: DaemonLocallyPersistedState & { controlT
  */
 export function writeLegacyDaemonState(state: DaemonLocallyPersistedState): void {
   const { pid, httpPort, startTime, startedWithCliVersion, instanceId, daemonLogPath } = state;
-  writeStateFile(configuration.legacyDaemonStateFile, { pid, httpPort, startTime, startedWithCliVersion, instanceId, daemonLogPath });
+  // Dated before every process start: an older CLI that cannot stop this daemon
+  // then identifies the recorded PID as another program and never force-kills it.
+  writeStateFile(configuration.legacyDaemonStateFile, { pid, httpPort, startTime, startedWithCliVersion, instanceId, daemonLogPath }, new Date(0));
 }
 
-function writeStateFile(path: string, state: DaemonLocallyPersistedState): void {
+/** Remove the legacy file while it still records this daemon run. */
+export function clearLegacyDaemonState(owner: DaemonInstance): void {
+  try {
+    const state = JSON.parse(readFileSync(configuration.legacyDaemonStateFile, 'utf-8')) as Partial<DaemonLocallyPersistedState>;
+    if (state.pid === owner.pid && state.instanceId === owner.instanceId) unlinkSync(configuration.legacyDaemonStateFile);
+  } catch {
+    // Missing or unreadable: nothing of this daemon's to remove.
+  }
+}
+
+function writeStateFile(path: string, state: DaemonLocallyPersistedState, modifiedAt?: Date): void {
   // Publish complete snapshots: readers must not mistake a partial heartbeat for missing auth.
   const tmpFile = `${path}.${randomUUID()}.tmp`;
   try {
     writeFileSync(tmpFile, JSON.stringify(state, null, 2), { mode: 0o600, flag: 'wx' });
+    if (modifiedAt) utimesSync(tmpFile, modifiedAt, modifiedAt);
     renameSync(tmpFile, path);
   } finally {
     if (existsSync(tmpFile)) unlinkSync(tmpFile);

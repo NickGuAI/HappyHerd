@@ -125,3 +125,61 @@ async function notifyDaemonSessionStarted(sessionId, metadata, encryption, nativ
     await new Promise((resolve) => setTimeout(resolve, SESSION_STARTED_RETRY_INTERVAL_MS));
   }
 }
+async function stopDaemonHttp() {
+  await daemonPost("/stop");
+}
+async function identifyRecordedDaemon(pid) {
+  const identity = await readProcessIdentity(pid);
+  if (identity.status === "unavailable") return "unverified";
+  if (identity.status === "absent") return "other";
+  if (!/(?:^|\s)daemon\s+start-sync(?:\s|$)/.test(identity.commandLine)) return "other";
+  let stateWrittenAtMs;
+  try {
+    stateWrittenAtMs = (await stat(configuration.daemonStateFile)).mtimeMs;
+  } catch {
+    return "unverified";
+  }
+  return identity.earliestStartMs > stateWrittenAtMs ? "other" : "daemon";
+}
+async function stopDaemon() {
+  try {
+    const state = await readDaemonState();
+    if (!state) {
+      logger.debug("No daemon state found");
+      return;
+    }
+    logger.debug(`Stopping daemon with PID ${state.pid}`);
+    try {
+      await stopDaemonHttp();
+      await waitForProcessDeath(state.pid, 2e3);
+      logger.debug("Daemon stopped gracefully via HTTP");
+      return;
+    } catch (error) {
+      logger.debug("HTTP stop failed, will force kill", error);
+    }
+    if (await identifyRecordedDaemon(state.pid) !== "daemon") {
+      logger.debug(`PID ${state.pid} is not identified as the daemon; not force killing it`);
+      return;
+    }
+    try {
+      process.kill(state.pid, "SIGKILL");
+      logger.debug("Force killed daemon");
+    } catch (error) {
+      logger.debug("Daemon already dead");
+    }
+  } catch (error) {
+    logger.debug("Error stopping daemon", error);
+  }
+}
+async function waitForProcessDeath(pid, timeout) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    try {
+      process.kill(pid, 0);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    } catch {
+      return;
+    }
+  }
+  throw new Error("Process did not die within timeout");
+}

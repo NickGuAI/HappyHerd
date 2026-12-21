@@ -1,5 +1,5 @@
-import { spawnSync } from 'node:child_process';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PersistedSession } from '@/persistence';
 import { createLegacySessionRegistrationAdmission } from './legacySessionRegistration';
 
@@ -13,13 +13,19 @@ const stored = (savedAt: number, encryptionKey = key): PersistedSession => ({
   encryptionKey, encryptionVariant: 'dataKey', seq: 1, metadataVersion: 1, agentStateVersion: 1, savedAt,
   metadata: { path: '/srv', host: 'host', homeDir: '/home', happyHomeDir: '/home/.happyherd', happyLibDir: '/lib', happyToolsDir: '/tools' },
 });
+let open = true;
 const admission = (sessions: Record<string, PersistedSession> = { live: stored(bootTimeMs + 1) }) =>
-  createLegacySessionRegistrationAdmission({ storedSessions: sessions, bootTimeMs, daemonStartedAtMs });
+  createLegacySessionRegistrationAdmission({ storedSessions: sessions, bootTimeMs, daemonStartedAtMs, isOpen: () => open });
+// A live process of this user, standing in for a session host.
+let host: ChildProcess;
 const registration = (overrides: Record<string, unknown> = {}) => ({
-  sessionId: 'live', metadata: { hostPid: process.pid }, encryption: { encryptionKey: key }, ...overrides,
+  sessionId: 'live', metadata: { hostPid: host.pid }, encryption: { encryptionKey: key }, ...overrides,
 });
 
+beforeAll(() => { host = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); });
+afterAll(() => { host.kill('SIGKILL'); });
 beforeEach(() => {
+  open = true;
   identity.mockReset().mockResolvedValue({
     status: 'process', commandLine: 'node happyherd codex', earliestStartMs: daemonStartedAtMs - 1000,
   });
@@ -33,7 +39,13 @@ describe('tokenless registration from a session started by an older CLI', () => 
 
   it('admits a stored session that proves its key from a live process of this user started before the daemon', async () => {
     await expect(admission()!(registration())).resolves.toBe(true);
-    expect(identity).toHaveBeenCalledWith(process.pid);
+    expect(identity).toHaveBeenCalledWith(host.pid);
+  });
+
+  it('refuses everything once the window closes', async () => {
+    const admit = admission()!;
+    open = false;
+    await expect(admit(registration())).resolves.toBe(false);
   });
 
   it.each([
@@ -44,6 +56,7 @@ describe('tokenless registration from a session started by an older CLI', () => 
     ['no host process', { metadata: {} }],
     ['a non-numeric host process', { metadata: { hostPid: String(process.pid) } }],
     ['an exited process', { metadata: { hostPid: spawnSync(process.execPath, ['-e', '']).pid } }],
+    ['the daemon itself', { metadata: { hostPid: process.pid } }],
   ])('refuses %s', async (_label, overrides) => {
     await expect(admission()!(registration(overrides))).resolves.toBe(false);
   });

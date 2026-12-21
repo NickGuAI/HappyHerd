@@ -1,16 +1,18 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os, { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createDaemonControlServer } from './controlServer';
 import { createLegacySessionRegistrationAdmission } from './legacySessionRegistration';
 import { machineBootTimeMs } from './sessionLiveness';
-import { clearDaemonState, readDaemonState, writeDaemonState, writeLegacyDaemonState } from '@/persistence';
+import { clearDaemonState, clearLegacyDaemonState, readDaemonState, writeDaemonState, writeLegacyDaemonState } from '@/persistence';
 import type { PersistedSession } from '@/persistence';
 
 const config = vi.hoisted(() => ({ daemonStateFile: '', legacyDaemonStateFile: '', daemonLockFile: '' }));
@@ -19,7 +21,8 @@ vi.mock('@/ui/logger', () => ({ logger: { debug: vi.fn() } }));
 
 // Verbatim from the CLI built at 6d688a2b2 (HappyHerd 1.2.5, the last release
 // without daemon control tokens): dist/types-CxX5ZFnk.mjs:4807-4818 and
-// dist/index-BfA3dKpQ.mjs:3679-3793 (`pnpm --filter @happyherd/cli build`).
+// dist/index-BfA3dKpQ.mjs:3679-3793, 3887-3889, 3946-3958 and 3983-4024
+// (`pnpm --filter @happyherd/cli build`).
 const fixture = fileURLToPath(new URL('./fixtures/legacy-session-registration-happyherd-1.2.5.txt', import.meta.url));
 
 // A session host process running that registration code.
@@ -94,8 +97,10 @@ it('keeps a session started by the 1.2.5 CLI tracked after the daemon restarts w
 
   // Start the new daemon over the stored sessions.
   const webhook = vi.fn();
+  let open = true;
   const admit = createLegacySessionRegistrationAdmission({
     storedSessions: { [sessionId]: stored }, bootTimeMs: machineBootTimeMs(os.uptime(), Date.now()), daemonStartedAtMs: Date.now(),
+    isOpen: () => open,
   });
   const admitSpy = vi.fn(admit!);
   const server = createDaemonControlServer({
@@ -119,6 +124,7 @@ it('keeps a session started by the 1.2.5 CLI tracked after the daemon restarts w
 
     // The legacy file never carries the token; new CLIs keep the authenticated file.
     expect(JSON.parse(readFileSync(config.legacyDaemonStateFile, 'utf8'))).not.toHaveProperty('controlToken');
+    expect((await stat(config.legacyDaemonStateFile)).mtimeMs).toBe(0);
     await expect(readDaemonState()).resolves.toMatchObject({ controlToken: server.controlToken });
 
     // Without a token, nothing else gets through.
@@ -142,6 +148,34 @@ it('keeps a session started by the 1.2.5 CLI tracked after the daemon restarts w
     expect((await post('/session-started', registration, { Authorization: 'Bearer wrong' })).status).toBe(401);
     expect(admitSpy).not.toHaveBeenCalled();
     expect(webhook).not.toHaveBeenCalled();
+
+    // A 1.2.5 CLI that cannot stop this daemon does not force-kill it either.
+    const signals: unknown[] = [];
+    const oldCli = runInNewContext(readFileSync(fixture, 'utf8') + ';({ stopDaemon })', {
+      configuration: { daemonStateFile: config.legacyDaemonStateFile }, existsSync, readFile$1: readFile, stat, console,
+      logger: { debug() {} }, fetch, AbortSignal, setTimeout, Date, setInterval,
+      process: { env: {}, kill: (_pid: number, signal: unknown) => { if (signal !== 0) signals.push(signal); return true; } },
+      readProcessIdentity: async () => ({
+        status: 'process', commandLine: 'node happyherd daemon start-sync', earliestStartMs: Date.now() - 60_000,
+      }),
+    });
+    await oldCli.stopDaemon();
+    expect(signals).toEqual([]);
+    // Counterfactual: dated like an ordinary write, the same file lets it SIGKILL.
+    const legacyFileTime = (await stat(config.legacyDaemonStateFile)).mtime;
+    utimesSync(config.legacyDaemonStateFile, new Date(), new Date());
+    await oldCli.stopDaemon();
+    expect(signals).toEqual(['SIGKILL']);
+    utimesSync(config.legacyDaemonStateFile, legacyFileTime, legacyFileTime);
+
+    // The window closes: a valid registration is refused and the file goes away.
+    open = false;
+    expect((await post('/session-started', registration)).status).toBe(401);
+    clearLegacyDaemonState({ pid: process.pid, instanceId: 'another-daemon' });
+    expect(existsSync(config.legacyDaemonStateFile)).toBe(true);
+    clearLegacyDaemonState({ pid: process.pid, instanceId: 'new-daemon' });
+    expect(existsSync(config.legacyDaemonStateFile)).toBe(false);
+    writeLegacyDaemonState(state);
 
     // Stopping removes both files.
     await clearDaemonState({ pid: process.pid, instanceId: 'new-daemon' });

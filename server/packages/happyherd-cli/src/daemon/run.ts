@@ -28,7 +28,7 @@ import { configuration } from '@/configuration';
 import { startCaffeinate, stopCaffeinate } from '@/utils/caffeinate';
 import { getEnvironmentInfo } from '@/ui/doctor';
 import { spawnHappyHerdCLI } from '@/utils/spawnHappyHerdCLI';
-import { writeDaemonState, writeLegacyDaemonState, DaemonLocallyPersistedState, readDaemonState, acquireDaemonLock, releaseDaemonLock, readPersistedSessions, persistSession, persistSessionRegistration } from '@/persistence';
+import { writeDaemonState, writeLegacyDaemonState, clearLegacyDaemonState, DaemonLocallyPersistedState, readDaemonState, acquireDaemonLock, releaseDaemonLock, readPersistedSessions, persistSession, persistSessionRegistration } from '@/persistence';
 import type { PersistedSession } from '@/persistence';
 
 import { cleanupDaemonState, isDaemonRunningCurrentlyInstalledHappyHerdVersion, listDaemonSessions, stopDaemon } from './controlClient';
@@ -227,6 +227,8 @@ function credentialProviderForAgent(agent: SpawnSessionOptions['agent']): Creden
 // Suffix host with `-dev` for the HAPPYHERD_VARIANT=dev variant so the dev daemon
 // is visually distinct from the stable one in the machine list (they otherwise
 // share the same hostname and look identical).
+// Sessions from a CLI without control tokens poll for a new daemon every 5 s.
+const LEGACY_SESSION_REGISTRATION_WINDOW_MS = 2 * 60_000;
 const hostSuffix = process.env.HAPPYHERD_VARIANT === 'dev' ? '-dev' : '';
 const initialCLIAvailability = detectCLIAvailability();
 export const initialMachineMetadata: MachineMetadata = {
@@ -409,9 +411,13 @@ export async function startDaemon(): Promise<void> {
     let automations: HappyHerdAutomationService | null = null;
     let automationReconcileRunning = false;
     const bootTimeMs = machineBootTimeMs(os.uptime(), Date.now());
-    // Sessions started by a CLI without control tokens re-register without one.
+    // Sessions started by a CLI without control tokens re-register without one,
+    // within seconds of finding daemon.state.json. Open that only briefly.
+    let legacyRegistrationOpenUntilMs = 0;
     const admitLegacySessionRegistration = createLegacySessionRegistrationAdmission({
-      storedSessions: persisted, bootTimeMs, daemonStartedAtMs: Date.now(),
+      storedSessions: persisted, bootTimeMs,
+      daemonStartedAtMs: Date.now() - process.uptime() * 1000,
+      isOpen: () => Date.now() < legacyRegistrationOpenUntilMs,
     });
     const stoppingPids = new Set<number>();
     const registeringPids = new Set<number>();
@@ -2155,7 +2161,10 @@ export async function startDaemon(): Promise<void> {
     };
     writeDaemonState(fileState);
     // Write after the authenticated file, so a new CLI never reads only this one.
-    if (admitLegacySessionRegistration) writeLegacyDaemonState(fileState);
+    if (admitLegacySessionRegistration) {
+      writeLegacyDaemonState(fileState);
+      legacyRegistrationOpenUntilMs = Date.now() + LEGACY_SESSION_REGISTRATION_WINDOW_MS;
+    }
     logger.debug('[DAEMON RUN] Daemon state written');
 
     // Capture the bundled CLI's mtime at startup so the heartbeat can detect
@@ -2912,6 +2921,11 @@ export async function startDaemon(): Promise<void> {
         // Stop here: overwriting the state file would replace the other daemon's
         // record, which this daemon's shutdown would then delete as its own.
         return;
+      }
+
+      if (legacyRegistrationOpenUntilMs > 0 && Date.now() >= legacyRegistrationOpenUntilMs) {
+        legacyRegistrationOpenUntilMs = 0;
+        clearLegacyDaemonState({ pid: process.pid, instanceId: daemonInstanceId });
       }
 
       // Heartbeat
