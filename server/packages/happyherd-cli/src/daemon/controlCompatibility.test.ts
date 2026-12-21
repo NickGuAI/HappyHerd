@@ -9,8 +9,10 @@ import { checkIfDaemonRunningAndCleanupStaleState, notifyDaemonSessionStarted, s
 import { readDaemonState, writeDaemonState } from '@/persistence';
 
 const config = vi.hoisted(() => ({ daemonStateFile: '', legacyDaemonStateFile: '', daemonLockFile: '' }));
+const owner = vi.hoisted(() => ({ identity: vi.fn() }));
 vi.mock('@/configuration', () => ({ configuration: config }));
 vi.mock('@/ui/logger', () => ({ logger: { debug: vi.fn() } }));
+vi.mock('./processStatus', () => ({ readProcessIdentity: owner.identity }));
 
 // Verbatim upstream npm package excerpts at version 1.2.6 excerpts (sha512-hOtG3emwdE29sHtdU2aklYRkSEYQs6GarmRstP4kXApzvBFIOczU0XjpqD0oMsYmRGgjg3BKgZkp4NYWkeuA2w==).
 // persistence-CNBZjS7Z.mjs:196-207; index-rvVMj12o.mjs:3873-3932,3945-3978,4003-4040 and 4904-4919.
@@ -19,6 +21,9 @@ const state = { pid: 12345, httpPort: 12345, startTime: '', startedWithCliVersio
 const metadata = { host: 'fixture', path: '.', happyHomeDir: '.', homeDir: '.', happyToolsDir: '.', happyLibDir: '.' };
 let dir: string;
 beforeEach(() => {
+  owner.identity.mockReset().mockResolvedValue({
+    status: 'process', commandLine: 'node happyherd daemon start-sync', earliestStartMs: 0,
+  });
   dir = mkdtempSync(join(tmpdir(), 'happyherd-compat-'));
   config.daemonStateFile = join(dir, 'daemon.control.json');
   config.legacyDaemonStateFile = join(dir, 'daemon.state.json');
@@ -110,7 +115,10 @@ it('never downgrades to legacy state on a corrupt authenticated state', async ()
 });
 
 for (const generation of ['legacy', 'authenticated']) {
-  it.each(['refused', '401', 'not a daemon', 'EPERM', 'timeout'])('%s during ' + generation + ' readiness', async outcome => {
+  it.each(['refused', '401', '404', 'invalid-body', 'malformed-json', 'EPERM', 'timeout'].flatMap(outcome =>
+    [false, true].map(unverified => ({ outcome, unverified })),
+  ))('preserves the owner on $outcome (unverified=$unverified) during ' + generation + ' readiness', async ({ outcome, unverified }) => {
+    if (unverified) owner.identity.mockResolvedValue({ status: 'unavailable' });
     const path = generation === 'legacy' ? config.legacyDaemonStateFile : config.daemonStateFile;
     if (generation === 'legacy') writeFileSync(path, JSON.stringify(state));
     else writeDaemonState({ ...state, controlToken: '1'.repeat(64) });
@@ -122,14 +130,18 @@ for (const generation of ['legacy', 'authenticated']) {
     const fetch = vi.fn(async () => {
       if (outcome === 'refused') throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } });
       if (outcome === 'timeout') throw new Error('timeout');
-      return Response.json({}, { status: outcome === '401' ? 401 : 200 });
+      if (outcome === 'malformed-json') return new Response('{');
+      return Response.json({}, { status: outcome === '401' ? 401 : outcome === '404' ? 404 : 200 });
     });
     vi.stubGlobal('fetch', fetch);
-    expect(await checkIfDaemonRunningAndCleanupStaleState()).toBe(false);
-    expect(existsSync(path)).toBe(outcome === 'timeout');
-    expect(existsSync(config.daemonLockFile)).toBe(outcome === 'timeout');
-    if (outcome === 'timeout') await expect(stopDaemon()).rejects.toThrow('confirm');
-    else await expect(stopDaemon()).resolves.toBeUndefined(); // next step in start-sync
+    const observed = vi.fn();
+    expect(await checkIfDaemonRunningAndCleanupStaleState(observed)).toBe(true);
+    expect(observed).toHaveBeenCalledWith({ ready: true,
+      reason: unverified ? 'accepted-without-process-identity' : 'accepted-after-http-request-failed' });
+    expect(owner.identity).toHaveBeenCalledWith(state.pid);
+    expect(existsSync(path)).toBe(true);
+    expect(existsSync(config.daemonLockFile)).toBe(true);
+    await expect(stopDaemon()).rejects.toThrow('confirm');
     expect(kill.mock.calls.every(([, signal]) => signal === 0)).toBe(true);
   });
 }

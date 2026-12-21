@@ -17,7 +17,7 @@ vi.mock('@/persistence', async (importOriginal) => ({
 
 import { configuration } from '@/configuration';
 import { runDoctorDaemon } from '@/ui/doctor';
-import { checkIfDaemonRunningAndCleanupStaleState, stopDaemon } from './controlClient';
+import { checkIfDaemonRunningAndCleanupStaleState, spawnDaemonSession, stopDaemon } from './controlClient';
 import { ensureDaemonRunning } from './ensureDaemonRunning';
 import { startDaemon } from './run';
 import type { DaemonReadinessObservation } from './startupReadiness';
@@ -81,6 +81,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   for (const child of fixtures.splice(0)) child.kill('SIGKILL');
   rmSync(configuration.daemonStateFile, { force: true });
   rmSync(configuration.daemonLockFile, { force: true });
@@ -120,6 +121,44 @@ describe('a daemon too busy to answer within the request timeout', () => {
     expect(recordedState()).toMatchObject({ pid: daemon.pid, instanceId: 'recorded-daemon' });
     expect(readFileSync(configuration.daemonLockFile, 'utf-8')).toBe(String(daemon.pid));
   });
+});
+
+describe.each([false, true])('unsuccessful control with an unavailable OS probe: %s', unavailable => {
+  it.each(['401', '404', 'invalid-body', 'malformed-json', 'refused', '500'])(
+    'preserves the owner on %s without launching a duplicate or granting control', async outcome => {
+      const status = /^\d+$/.test(outcome) ? Number(outcome) : 200;
+      const body = outcome === 'malformed-json' ? '{' : '{}';
+      const server = `require('node:http').createServer((q, s) => { s.statusCode = ${status}; s.end(${JSON.stringify(body)}); }).listen(0, '127.0.0.1', function () { console.log(this.address().port); });`;
+      const daemon = await startProcess(['daemon', 'start-sync'], server);
+      recordDaemon(daemon.pid, outcome === 'refused' ? await closedPort() : daemon.port);
+      const before = readFileSync(configuration.daemonStateFile, 'utf8');
+      if (unavailable) vi.stubEnv('PATH', '/nonexistent');
+
+      const observations: DaemonReadinessObservation[] = [];
+      expect(await checkIfDaemonRunningAndCleanupStaleState(value => observations.push(value))).toBe(true);
+      expect(observations).toEqual([{
+        ready: true,
+        reason: unavailable ? 'accepted-without-process-identity' : 'accepted-after-http-request-failed',
+      }]);
+      await ensureDaemonRunning();
+      expect(mocks.spawnHappyHerdCLI).not.toHaveBeenCalled();
+
+      vi.spyOn(process, 'on').mockImplementation((() => process) as typeof process.on);
+      vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+        throw new Error(`process.exit(${code})`);
+      }) as never);
+      await expect(startDaemon()).rejects.toThrow('process.exit(0)');
+      expect(mocks.acquireDaemonLock).not.toHaveBeenCalled();
+
+      // Ownership does not turn a rejected/invalid control reply into success.
+      expect(await spawnDaemonSession('.')).not.toHaveProperty('success', true);
+      await expect(stopDaemon()).rejects.toThrow('confirm');
+      expect(daemon.child.exitCode).toBeNull();
+      expect(daemon.child.signalCode).toBeNull();
+      expect(readFileSync(configuration.daemonStateFile, 'utf8')).toBe(before);
+      expect(readFileSync(configuration.daemonLockFile, 'utf8')).toBe(String(daemon.pid));
+    },
+  );
 });
 
 describe('a recorded daemon that is gone', () => {

@@ -1,3 +1,8 @@
+# December 21 — Keep daemon ownership after failed control requests
+
+- A daemon keeps its state and session ownership when a control request is rejected, malformed, or cannot connect while its recorded process is still running or cannot be identified. Starting a session no longer launches a second daemon in these cases.
+- Failed control requests remain unsuccessful. Stopping the daemon still requires confirmation, without force-killing its process.
+
 # December 20 — Provider and local daemon updates
 
 - Antigravity now defaults to Gemini 4 Hydrogen with xhigh effort, discovers your available models, and lets you switch models in the terminal. Accounts without Hydrogen use Gemini 3.8 Flash.

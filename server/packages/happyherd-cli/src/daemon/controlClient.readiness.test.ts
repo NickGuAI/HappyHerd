@@ -14,6 +14,7 @@ import type { DaemonReadinessObservation } from './startupReadiness';
 const writtenAt = Date.UTC(2026, 10, 21, 23, 3, 0);
 const commandLine = 'node /opt/happyherd/dist/index.mjs daemon start-sync';
 const live = { pid: 4321, httpPort: 39001, instanceId: 'recorded-daemon', startTime: 'fixture', controlToken: '1'.repeat(64) };
+const failedProbes = ['timeout', '401', '404', 'invalid-body', 'malformed-json', 'refused', 'direct-refused', '500', 'network'] as const;
 const cases: Array<{
   name: string; outcome: string; identity?: 'daemon' | 'other' | 'later' | 'absent' | 'unavailable';
   ready: boolean; reason: DaemonReadinessObservation['reason']; cleanup: boolean;
@@ -21,12 +22,11 @@ const cases: Array<{
   { name: 'unavailable state', outcome: 'no-state', ready: false, reason: 'state-unavailable', cleanup: false },
   { name: 'exited process', outcome: 'exited', ready: false, reason: 'process-check-failed', cleanup: true },
   { name: 'authenticated response', outcome: 'ok', ready: true, reason: 'http-ok', cleanup: false },
-  { name: 'busy owned daemon', outcome: 'timeout', identity: 'daemon', ready: true, reason: 'accepted-after-http-request-failed', cleanup: false },
-  { name: 'busy daemon with unavailable OS probe', outcome: 'timeout', identity: 'unavailable', ready: true, reason: 'accepted-without-process-identity', cleanup: false },
-  ...(['other', 'later', 'absent'] as const).map(identity => ({ name: `timeout with ${identity} owner`, outcome: 'timeout', identity, ready: false, reason: 'http-request-failed' as const, cleanup: true })),
-  ...(['401', '404', 'invalid-body', 'refused'] as const).map(outcome => ({ name: `reject ${outcome}`, outcome, ready: false, reason: 'http-request-failed' as const, cleanup: true })),
-  { name: 'server error is not readiness', outcome: '500', ready: false, reason: 'http-request-failed', cleanup: false },
-  { name: 'unknown network error is not readiness', outcome: 'network', ready: false, reason: 'http-request-failed', cleanup: false },
+  ...failedProbes.flatMap(outcome => [
+    { name: `${outcome} with matching live owner`, outcome, identity: 'daemon' as const, ready: true, reason: 'accepted-after-http-request-failed' as const, cleanup: false },
+    { name: `${outcome} with unverified owner`, outcome, identity: 'unavailable' as const, ready: true, reason: 'accepted-without-process-identity' as const, cleanup: false },
+    ...(['other', 'later', 'absent'] as const).map(identity => ({ name: `${outcome} with ${identity} owner`, outcome, identity, ready: false, reason: 'http-request-failed' as const, cleanup: true })),
+  ]),
 ];
 
 beforeEach(() => {
@@ -57,7 +57,9 @@ it.each(cases)('$name reports the result without exposing state or changing it t
   const fetch = vi.fn(async () => {
     if (row.outcome === 'timeout') throw new DOMException('private timeout detail', 'TimeoutError');
     if (row.outcome === 'refused') throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } });
+    if (row.outcome === 'direct-refused') throw Object.assign(new Error('refused'), { code: 'ECONNREFUSED' });
     if (row.outcome === 'network') throw new Error('private network detail');
+    if (row.outcome === 'malformed-json') return new Response('{');
     return Response.json(row.outcome === 'invalid-body' ? {} : { children: [] }, {
       status: /^\d+$/.test(row.outcome) ? Number(row.outcome) : 200,
     });
@@ -78,10 +80,19 @@ it.each(cases)('$name reports the result without exposing state or changing it t
   }));
 });
 
-it('does not clear a replacement instance after a stale probe', async () => {
-  mocks.read.mockResolvedValueOnce(live).mockResolvedValue({ ...live, instanceId: 'replacement' });
+it.each([
+  { pid: 9876 }, { httpPort: 39002 }, { startTime: 'replacement' },
+  { controlToken: '2'.repeat(64) }, { instanceId: 'replacement' },
+])('does not clear a replacement owner after positive stale evidence: %j', async replacement => {
+  const next = { ...live, ...replacement };
+  mocks.read.mockResolvedValueOnce(live).mockResolvedValue(next);
+  mocks.identity.mockResolvedValue({ status: 'absent' });
   vi.spyOn(process, 'kill').mockReturnValue(true);
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json({}, { status: 401 })));
+  vi.stubGlobal('fetch', vi.fn(async () => {
+    writeFileSync(configuration.daemonStateFile, JSON.stringify(next));
+    writeFileSync(configuration.daemonLockFile, String(next.pid));
+    return Response.json({}, { status: 401 });
+  }));
   expect(await checkIfDaemonRunningAndCleanupStaleState()).toBe(false);
   expect(existsSync(configuration.daemonStateFile)).toBe(true);
   expect(existsSync(configuration.daemonLockFile)).toBe(true);

@@ -960,3 +960,4 @@ ISSUE_523_TRACKING_CHANGELOG_GOLDENS	code-ready	test(changelog): refresh usage t
 README_ACCOUNT_SWITCHING	code-ready	docs(readme): state automatic account switching at usage limits	README.md
 ISSUE_528_CODEX_REFRESH_TIMEOUT	code-ready	fix(credentials): keep a queued Codex refresh expired after the caller times out	server/packages/happyherd-cli/src/credentialPool/codexAuth.test.ts
 UPSTREAM_SYNC_2026_12_20	code-ready	feat(upstream): reconcile approved December CLI and server updates	docs/upstream-sync-0fdb18540.md
+ISSUE_530_DAEMON_OWNER_PRESERVATION	code-ready	fix(daemon): preserve live owners after failed control probes	server/packages/happyherd-cli/src/daemon/controlClient.readiness.test.ts

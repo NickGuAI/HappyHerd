@@ -17,6 +17,15 @@ all upstream history. Its separate owned patch adapts the accepted changes.
 Raw subtree conflict evidence and the mapped three-way reconciliation are
 retained in the implementation handoff. The live-tip rehearsal was not run:
 its script fetches the moving upstream main, outside this pinned request.
+An independent disposable replay using only the recorded local base and pinned
+target stopped at the raw merge with exit 1 and 3,318 unmerged paths. No conflicts
+were edited in that replay; the private pinned-rehearsal report retains its
+inputs, index, output and cleanup evidence.
+
+The daemon/RPC adaptation and owner-preservation repair are tracked in
+[#530](https://github.com/NickGuAI/HappyHerd/issues/530). Nick explicitly approved
+that scope and repair on December 21. Athena owns the public approval record,
+independent review and PR integration.
 
 ## Accepted changes
 
@@ -33,8 +42,11 @@ its script fetches the moving upstream main, outside this pinned request.
 - Authenticate every local daemon route, including HappyHerd extensions, with
   the daemon's private token. Retain instance ownership, use private state
   permissions, reject failed RPC decryption, and confirm graceful stops. A
-  timed-out authenticated readiness probe retains the existing OS ownership
-  fallback for busy daemons; rejected or invalid replies never count as ready.
+  failed or invalid control probe retains the existing OS ownership fallback:
+  matching live and unverified owners keep their state and lock, preventing a
+  duplicate daemon. Ownership evidence does not make a control request succeed;
+  every operation still authenticates and checks its own response. Only positive
+  stale-owner evidence permits cleanup, after rechecking the recorded owner.
   Stop requires acknowledgement and process exit, without force-killing a PID.
 - Start the daemon after successful login without turning startup failure into
   authentication failure. Keep login/logout state ownership boundaries.

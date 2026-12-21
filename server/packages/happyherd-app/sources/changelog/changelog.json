@@ -1,6 +1,11 @@
 {
   "entries": [
     {
+      "title": "December 21 — Keep daemon ownership after failed control requests",
+      "summary": "",
+      "markdown": "- A daemon keeps its state and session ownership when a control request is rejected, malformed, or cannot connect while its recorded process is still running or cannot be identified. Starting a session no longer launches a second daemon in these cases.\n- Failed control requests remain unsuccessful. Stopping the daemon still requires confirmation, without force-killing its process."
+    },
+    {
       "title": "December 20 — Provider and local daemon updates",
       "summary": "",
       "markdown": "- Antigravity now defaults to Gemini 4 Hydrogen with xhigh effort, discovers your available models, and lets you switch models in the terminal. Accounts without Hydrogen use Gemini 3.8 Flash.\n- Claude sessions report the model actually running, including changes made in the terminal.\n- Signing in now starts the local daemon so your computer can appear in the app. If startup fails, your successful login is kept and the CLI explains how to retry.\n- HappyHerd Agent offers Auto and Full access. Saved Read only and Workspace write selections now use Auto; internal inspection tasks retain their own restrictions.\n- Local daemon requests now require a private control token, and state files use private permissions. Update CLI processes together: older and newer CLI versions sharing a home cannot reliably control one another. Stopping a daemon requires confirmation before credentials are cleared."
@@ -1171,5 +1176,5 @@
       "markdown": "- E2E encrypted sessions.\n- Voice assistant.\n- File manager with syntax highlighting.\n- Real-time sync across devices."
     }
   ],
-  "latestTitle": "December 20 — Provider and local daemon updates"
+  "latestTitle": "December 21 — Keep daemon ownership after failed control requests"
 }
