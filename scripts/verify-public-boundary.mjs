@@ -97,8 +97,8 @@ const ownedSignatureBaseline = new Set(JSON.parse(readFileSync(
 // committer; the second is a .dev-only skill commit that bypassed the ordinary
 // identity workflow before the next product change exercised this verifier.
 const normalizedHistoricalCommitIds = new Set([
-  'd6c14a9abf9bafb531f1b3a5212007a360bdd665',
-  '119420c5425a62f37a0aae138f04078830611dfa',
+  '077796f5babd66c8b1c55d2b72ae1c6a1fc57cd6',
+  '53e5539d7def293ea5730a24c6c0b6be61843867',
 ]);
 
 const secretPatterns = [

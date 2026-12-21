@@ -314,7 +314,7 @@ assert(inspect(`history/${listedCommit}/.env`, 'CI fixture').includes(
 
 const normalizedHistoricalIdentity = {
   ...hostedSquashIdentity,
-  commit: 'd6c14a9abf9bafb531f1b3a5212007a360bdd665',
+  commit: '077796f5babd66c8b1c55d2b72ae1c6a1fc57cd6',
   authorName: 'HappyHerd Maintainers',
   authorEmail: 'maintainers@happyherd.example',
   committerName: 'Legacy Hosting Account',
@@ -328,12 +328,12 @@ assert.deepEqual(inspect(
 ), []);
 assert.equal(canonicalCommitIdentityText({
   ...normalizedHistoricalIdentity,
-  commit: 'd6c14a9abf9bafb531f1b3a5212007a360bdd664',
+  commit: '077796f5babd66c8b1c55d2b72ae1c6a1fc57cd5',
 }), null);
 
 const normalizedSkillIdentity = {
   ...hostedSquashIdentity,
-  commit: '119420c5425a62f37a0aae138f04078830611dfa',
+  commit: '53e5539d7def293ea5730a24c6c0b6be61843867',
   authorName: 'OpenAI Codex',
   authorEmail: ['assistant', '@', 'pioneering', 'minds', '.ai'].join(''),
   committerName: 'OpenAI Codex',
@@ -348,7 +348,7 @@ assert.deepEqual(inspect(
 ), []);
 assert.equal(canonicalCommitIdentityText({
   ...normalizedSkillIdentity,
-  commit: '119420c5425a62f37a0aae138f04078830611dfb',
+  commit: '53e5539d7def293ea5730a24c6c0b6be61843868',
 }), null);
 
 
