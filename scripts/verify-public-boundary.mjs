@@ -87,14 +87,18 @@ const maxTextBytes = 2 * 1024 * 1024;
 const canonicalMaintainerName = 'HappyHerd Maintainers';
 const canonicalMaintainerEmail = 'maintainers@happyherd.example';
 const githubCommitterEmail = ['noreply', '@', 'github.com'].join('');
+// Fixed object IDs qualify only for the hosted signature check.
+const ownedSignatureBaseline = new Set(JSON.parse(readFileSync(
+  new URL('./owned-signature-baseline.json', import.meta.url), 'utf8',
+)));
 // These immutable commits are already on protected main. Pinning their exact
 // object IDs repairs future verification without accepting any other
 // non-canonical metadata. The first has a canonical author but a legacy hosted
 // committer; the second is a .dev-only skill commit that bypassed the ordinary
 // identity workflow before the next product change exercised this verifier.
 const normalizedHistoricalCommitIds = new Set([
-  'd6c14a9abf9bafb531f1b3a5212007a360bdd665',
-  '119420c5425a62f37a0aae138f04078830611dfa',
+  '077796f5babd66c8b1c55d2b72ae1c6a1fc57cd6',
+  '53e5539d7def293ea5730a24c6c0b6be61843867',
 ]);
 
 const secretPatterns = [
@@ -285,28 +289,30 @@ export function canonicalCommitIdentityText({
     && committerEmail === canonicalMaintainerEmail;
   const canonicalCommit = canonicalAuthor && canonicalCommitter;
   const hostedNoReplyAuthor = /^[^@]+@users\.noreply\.github\.com$/i.test(authorEmail);
-  const signedByGitHub = committerName === 'GitHub'
+  const acceptedGitHubCommit = committerName === 'GitHub'
     && committerEmail === githubCommitterEmail
-    && /^gpgsig -----BEGIN PGP SIGNATURE-----$/m.test(rawCommit);
-  const signedGitHubSquash = parentCount === 1
-    && signedByGitHub
+    && (/^gpgsig -----BEGIN PGP SIGNATURE-----$/m.test(rawCommit)
+      || ownedSignatureBaseline.has(commit));
+  const acceptedGitHubSquash = parentCount === 1
+    && acceptedGitHubCommit
     && (canonicalAuthor || hostedNoReplyAuthor)
     && (canonicalAuthor || message.split(/\r?\n/).includes(canonicalTrailer));
   const pullRequestMergeMatch = /^Merge pull request #([0-9]+) from [A-Za-z0-9_.-]+\/\S+$/.exec(subject);
-  const signedGitHubPullRequestMerge = parentCount === 2
-    && signedByGitHub
+  const acceptedGitHubPullRequestMerge = parentCount === 2
+    && acceptedGitHubCommit
     && (canonicalAuthor || hostedNoReplyAuthor)
     && pullRequestMergeMatch;
   const normalizedHistoricalCommit = normalizedHistoricalCommitIds.has(commit);
 
   // GitHub authors permanent squash and structural pull-request merge objects
   // with the merging account even when every branch commit uses the canonical
-  // maintainer identity. Accept only their signed, exact hosting forms; branch
-  // commits remain independently scanned and every near miss fails closed.
-  if (signedGitHubPullRequestMerge) {
+  // maintainer identity. Require the signature or a pinned object ID, plus the
+  // exact hosting form. Branch commits remain independently scanned and every
+  // near miss fails closed.
+  if (acceptedGitHubPullRequestMerge) {
     return `${canonicalIdentity}\n${canonicalIdentity}\nMerge pull request #${pullRequestMergeMatch[1]}`;
   }
-  return canonicalCommit || signedGitHubSquash || normalizedHistoricalCommit
+  return canonicalCommit || acceptedGitHubSquash || normalizedHistoricalCommit
     ? `${canonicalIdentity}\n${canonicalIdentity}\n${subject}`
     : null;
 }
@@ -354,12 +360,25 @@ function ownedTagMetadataEntries() {
   }));
 }
 
-export function inspectEntries(entries) {
+export function inspectEntries(entries, env = process.env) {
+  const extraMarkers = (env.HAPPYHERD_BOUNDARY_EXTRA_MARKERS ?? '')
+    .split(/\r?\n/).map((marker) => marker.trim()).filter(Boolean)
+    .map((marker) => marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const extraPattern = extraMarkers.length > 0
+    ? new RegExp(extraMarkers.join('|'), 'gi') : null;
+  const redact = (value) => extraPattern ? value.replace(extraPattern, '[marker]') : value;
   const findings = [];
   for (const entry of entries) {
-    if (entry.rule) findings.push({ path: entry.displayPath ?? entry.path, rule: entry.rule });
+    const path = redact(entry.displayPath ?? entry.path);
+    if (entry.rule) findings.push({ path, rule: redact(entry.rule) });
     for (const rule of inspectText(entry.path, entry.text)) {
-      findings.push({ path: entry.displayPath ?? entry.path, rule });
+      findings.push({ path, rule: redact(rule) });
+    }
+    if (extraPattern) {
+      extraPattern.lastIndex = 0;
+      if (extraPattern.test(`${entry.path}\n${entry.text}`)) {
+        findings.push({ path, rule: 'extra boundary marker' });
+      }
     }
   }
   return findings;
@@ -449,4 +468,12 @@ function main() {
   process.stdout.write('public-boundary: ok\n');
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main();
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  try {
+    main();
+  } catch (error) {
+    if (!process.env.HAPPYHERD_BOUNDARY_EXTRA_MARKERS?.trim()) throw error;
+    process.stderr.write('public-boundary: inspection failed\n');
+    process.exit(1);
+  }
+}

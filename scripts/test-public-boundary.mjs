@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   canonicalCommitIdentityText,
   inspectEntries,
@@ -9,7 +12,7 @@ import {
 } from './verify-public-boundary.mjs';
 import { hasExactMarkdownLink } from './verify-community-contract.mjs';
 
-const inspect = (path, text) => inspectEntries([{ path, text }]).map(({ rule }) => rule);
+const inspect = (path, text, env = {}) => inspectEntries([{ path, text }], env).map(({ rule }) => rule);
 
 const relocatedAttributionPath = 'server/packages/happyherd-cli/src/utils/tmux.ts';
 const relocatedAttribution = readFileSync(new URL(`../${relocatedAttributionPath}`, import.meta.url), 'utf8');
@@ -230,9 +233,88 @@ for (const unsafeIdentity of [
   assert.equal(canonicalCommitIdentityText(unsafeIdentity), null);
 }
 
+const signatureBaseline = JSON.parse(readFileSync(
+  new URL('./owned-signature-baseline.json', import.meta.url),
+  'utf8',
+));
+assert(Array.isArray(signatureBaseline) && signatureBaseline.length > 0);
+assert(signatureBaseline.every((commit) => typeof commit === 'string' && /^[0-9a-f]{40}$/.test(commit)));
+assert.equal(new Set(signatureBaseline).size, signatureBaseline.length);
+const listedCommit = signatureBaseline[0];
+const nearCommit = [...'0123456789abcdef']
+  .map((digit) => listedCommit.slice(0, -1) + digit)
+  .find((commit) => commit !== listedCommit && !signatureBaseline.includes(commit));
+assert(nearCommit !== undefined);
+const unlistedCommit = [...'0123456789abcdef']
+  .map((digit) => digit.repeat(40))
+  .find((commit) => !signatureBaseline.includes(commit));
+assert(unlistedCommit !== undefined);
+
+const listedSquashIdentity = {
+  ...hostedSquashIdentity,
+  commit: listedCommit,
+  rawCommit: 'tree abc\nparent def\n',
+};
+const listedMergeIdentity = {
+  ...hostedMergeIdentity,
+  commit: listedCommit,
+  subject: 'Merge pull request #123 from example/feature',
+  rawCommit: 'tree abc\nparent def\nparent ghi\n',
+};
+for (const [identity, expectedSubject] of [
+  [listedSquashIdentity, listedSquashIdentity.subject],
+  [listedMergeIdentity, 'Merge pull request #123'],
+]) {
+  assert.equal(canonicalCommitIdentityText(identity), `${canonicalIdentity}\n${canonicalIdentity}\n${expectedSubject}`);
+  assert.equal(canonicalCommitIdentityText({
+    ...identity,
+    authorName: 'HappyHerd Maintainers',
+    authorEmail: 'maintainers@happyherd.example',
+  }), `${canonicalIdentity}\n${canonicalIdentity}\n${expectedSubject}`);
+  for (const commit of [undefined, unlistedCommit, nearCommit, listedCommit.slice(0, -1), `${listedCommit}0`]) {
+    assert.equal(canonicalCommitIdentityText({ ...identity, commit }), null);
+  }
+  for (const changedFields of [
+    { authorName: 'CI Contributor', authorEmail: 'maintainers@happyherd.example' },
+    { authorEmail: 'contributor@example.com' },
+    { committerName: 'CI Host' },
+    { committerEmail: 'noreply@example.com' },
+    { parentCount: 0 },
+    { parentCount: 3 },
+  ]) {
+    assert.equal(canonicalCommitIdentityText({ ...identity, ...changedFields }), null);
+  }
+}
+for (const changedFields of [
+  { parentCount: 2 },
+  { message: 'fix(ci): example\n' },
+  { message: `fix(ci): example\n\nCo-authored-by: ${canonicalIdentity} extra\n` },
+  { message: `fix(ci): example\n\n Co-authored-by: ${canonicalIdentity}\n` },
+]) {
+  assert.equal(canonicalCommitIdentityText({ ...listedSquashIdentity, ...changedFields }), null);
+}
+for (const changedFields of [
+  { parentCount: 1 },
+  { subject: 'Merge branch feature' },
+  { subject: 'Merge pull request #invalid from example/feature' },
+]) {
+  assert.equal(canonicalCommitIdentityText({ ...listedMergeIdentity, ...changedFields }), null);
+}
+for (const [text, rule] of [
+  [['sk-', 'proj-', 'a'.repeat(32)].join(''), 'OpenAI-style secret'],
+  [['/home/', 'ci-fixture', '/workspace'].join(''), 'operator-specific POSIX home path'],
+  [['ci-fixture', '@', 'private.example.net'].join(''), 'non-example email address'],
+]) {
+  const metadata = canonicalCommitIdentityText({ ...listedSquashIdentity, subject: `fix(ci): ${text}` });
+  assert(inspect(`history/${listedCommit}-metadata.txt`, metadata).includes(rule));
+}
+assert(inspect(`history/${listedCommit}/.env`, 'CI fixture').includes(
+  'tracked environment file is not an example',
+));
+
 const normalizedHistoricalIdentity = {
   ...hostedSquashIdentity,
-  commit: 'd6c14a9abf9bafb531f1b3a5212007a360bdd665',
+  commit: '077796f5babd66c8b1c55d2b72ae1c6a1fc57cd6',
   authorName: 'HappyHerd Maintainers',
   authorEmail: 'maintainers@happyherd.example',
   committerName: 'Legacy Hosting Account',
@@ -246,12 +328,12 @@ assert.deepEqual(inspect(
 ), []);
 assert.equal(canonicalCommitIdentityText({
   ...normalizedHistoricalIdentity,
-  commit: 'd6c14a9abf9bafb531f1b3a5212007a360bdd664',
+  commit: '077796f5babd66c8b1c55d2b72ae1c6a1fc57cd5',
 }), null);
 
 const normalizedSkillIdentity = {
   ...hostedSquashIdentity,
-  commit: '119420c5425a62f37a0aae138f04078830611dfa',
+  commit: '53e5539d7def293ea5730a24c6c0b6be61843867',
   authorName: 'OpenAI Codex',
   authorEmail: ['assistant', '@', 'pioneering', 'minds', '.ai'].join(''),
   committerName: 'OpenAI Codex',
@@ -266,7 +348,7 @@ assert.deepEqual(inspect(
 ), []);
 assert.equal(canonicalCommitIdentityText({
   ...normalizedSkillIdentity,
-  commit: '119420c5425a62f37a0aae138f04078830611dfb',
+  commit: '53e5539d7def293ea5730a24c6c0b6be61843868',
 }), null);
 
 
@@ -284,6 +366,117 @@ for (const path of [
   assert(inspect(path, text + '\n' + ['sk-', 'proj-', 'a'.repeat(32)].join(''))
     .includes('OpenAI-style secret'));
   assert(inspect('docs/untrusted-copy.md', text).includes('non-example email address'));
+}
+
+const markerVariable = 'HAPPYHERD_BOUNDARY_EXTRA_MARKERS';
+const literalMarkers = [
+  ['ci.fixture', '[one]+(value)?$'].join(''),
+  ['ci.fixture', '[two'].join(''),
+];
+const markerEnv = { [markerVariable]: ` \r\n  ${literalMarkers[0]}  \r\n\t${literalMarkers[1]}\t\r\n \r\n` };
+const assertMarkersHidden = (value, markers) => {
+  const output = JSON.stringify(value).toLowerCase();
+  assert(markers.every((marker) => !output.includes(marker.toLowerCase())),
+    'configured markers must not appear in diagnostics');
+};
+const genericEntries = [{ path: 'docs/ci-fixture.md', text: 'Generic CI fixture.' }];
+const originalMarkerValue = process.env[markerVariable];
+try {
+  delete process.env[markerVariable];
+  const defaultFindings = inspectEntries(genericEntries);
+  assert.deepEqual(defaultFindings, []);
+  for (const value of [undefined, '', ' \t\r\n \r\n']) {
+    const env = value === undefined ? {} : { [markerVariable]: value };
+    assert.deepEqual(inspectEntries(genericEntries, env), defaultFindings);
+    assert.deepEqual(inspectEntries([{ path: 'docs/.env', text: 'CI fixture.' }], env), [
+      { path: 'docs/.env', rule: 'tracked environment file is not an example' },
+    ]);
+  }
+  process.env[markerVariable] = markerEnv[markerVariable];
+  const defaultConfiguredFindings = inspectEntries([
+    { path: 'docs/ci-fixture.md', text: literalMarkers[0].toUpperCase() },
+  ]);
+  assertMarkersHidden(defaultConfiguredFindings, literalMarkers);
+  assert.deepEqual(defaultConfiguredFindings, [
+    { path: 'docs/ci-fixture.md', rule: 'extra boundary marker' },
+  ]);
+} finally {
+  if (originalMarkerValue === undefined) delete process.env[markerVariable];
+  else process.env[markerVariable] = originalMarkerValue;
+}
+
+for (const marker of literalMarkers) {
+  for (const entry of [
+    { path: 'docs/ci-fixture.md', text: `CI fixture: ${marker.toUpperCase()}` },
+    { path: `docs/${marker.toUpperCase()}.md`, text: 'CI fixture.' },
+    { path: `docs/${marker.toUpperCase()}.md`, displayPath: `abcdef012345:docs/${marker}.md`, text: 'CI fixture.' },
+  ]) {
+    const findings = inspectEntries([entry], markerEnv);
+    assertMarkersHidden(findings, literalMarkers);
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].rule, 'extra boundary marker');
+    assert.equal(findings[0].path, entry.displayPath
+      ? 'abcdef012345:docs/[marker].md'
+      : entry.path === 'docs/ci-fixture.md' ? entry.path : 'docs/[marker].md');
+  }
+}
+assert.deepEqual(inspectEntries([
+  { path: 'docs/ciXfixtureevalue.md', text: 'ciXfixtureevalue' },
+], markerEnv), []);
+const mixedFindings = inspectEntries([{
+  path: `docs/${literalMarkers[0]}/.env`,
+  displayPath: `abcdef012345:docs/${literalMarkers[0]}/.env`,
+  text: ['ci-fixture', '@', 'private.example.net'].join(''),
+  rule: 'non-canonical owned identity',
+}], markerEnv);
+assertMarkersHidden(mixedFindings, literalMarkers);
+assert.deepEqual(new Set(mixedFindings.map(({ rule }) => rule)), new Set([
+  'non-canonical owned identity',
+  'tracked environment file is not an example',
+  'non-example email address',
+  'extra boundary marker',
+]));
+assert(mixedFindings.every(({ path }) => path === 'abcdef012345:docs/[marker]/.env'));
+
+const fixtureRoot = mkdtempSync(join(tmpdir(), 'happyherd-boundary-test-'));
+try {
+  mkdirSync(join(fixtureRoot, 'scripts'));
+  mkdirSync(join(fixtureRoot, 'docs'));
+  for (const file of ['verify-public-boundary.mjs', 'owned-signature-baseline.json']) {
+    copyFileSync(new URL(`./${file}`, import.meta.url), join(fixtureRoot, 'scripts', file));
+  }
+  const init = spawnSync('git', ['init', '--quiet'], { cwd: fixtureRoot, encoding: 'utf8' });
+  assert.equal(init.error === undefined, true, 'fixture repository initialization should run');
+  assert.equal(init.status, 0, 'fixture repository initialization should succeed');
+  const cliMarkers = [['ci-fixture', '-content'].join(''), ['ci-fixture', '-path'].join('')];
+  const runFixture = (value) => spawnSync(process.execPath, ['scripts/verify-public-boundary.mjs', '--current-only'], {
+    cwd: fixtureRoot,
+    encoding: 'utf8',
+    env: { ...process.env, [markerVariable]: value },
+  });
+  const cleanRun = runFixture('');
+  assert.equal(cleanRun.status, 0, 'the empty fixture should pass');
+  writeFileSync(join(fixtureRoot, 'docs', 'ci-fixture.md'), cliMarkers[0].toUpperCase());
+  writeFileSync(join(fixtureRoot, 'docs', `${cliMarkers[1].toUpperCase()}.md`),
+    ['ci-fixture', '@', 'private.example.net'].join(''));
+  const configuredRun = runFixture(cliMarkers.join('\r\n'));
+  assertMarkersHidden([configuredRun.stdout, configuredRun.stderr], cliMarkers);
+  assert.equal(configuredRun.error === undefined, true, 'the fixture command should run');
+  assert.equal(configuredRun.status, 1, 'the fixture command should reject configured markers');
+  assert.equal(configuredRun.stdout, '');
+  assert(configuredRun.stderr.includes('extra boundary marker'));
+  assert(configuredRun.stderr.includes('non-example email address'));
+  assert(configuredRun.stderr.includes('docs/[marker].md'));
+  const loopName = `${cliMarkers[1]}.link`;
+  symlinkSync(loopName, join(fixtureRoot, 'docs', loopName));
+  const failedRun = runFixture(cliMarkers.join('\r\n'));
+  assertMarkersHidden([failedRun.stdout, failedRun.stderr], cliMarkers);
+  assert.equal(failedRun.error === undefined, true, 'the fixture command should run');
+  assert.equal(failedRun.status, 1, 'the fixture command should reject unreadable entries');
+  assert.equal(failedRun.stdout, '');
+  assert.equal(failedRun.stderr, 'public-boundary: inspection failed\n');
+} finally {
+  rmSync(fixtureRoot, { recursive: true, force: true });
 }
 
 process.stdout.write('public-boundary self-test: ok\n');

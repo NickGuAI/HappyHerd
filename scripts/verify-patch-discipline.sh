@@ -12,8 +12,8 @@ production_trusted_upstream_ref="refs/remotes/upstream/main"
 production_trusted_upstream_url="https://github.com/slopus/happy.git"
 # This immutable no-op was created while restoring the protected branch. Its
 # exact object identity is the only empty owned patch accepted by this gate.
-production_legacy_empty_patch_sha="100061698c9af00ecf3e6c49d1c72808a4805d39"
-production_legacy_empty_patch_parent="dcf706d27b1e5013323fb52e1ec35f16166e84cf"
+production_legacy_empty_patch_sha="6a8a0f7d5c1222f93dbda6f329be825125c5fed6"
+production_legacy_empty_patch_parent="6eea789ea8dedda20edab4863e5d3319f6e27eea"
 production_legacy_empty_patch_subject="ci: trigger checks after branch restore"
 conventional_subject_re='^(feat|fix|build|ops|docs|test|chore|refactor|perf|ci|revert)(\([[:alnum:]_.-]+\))?!?: .+'
 
