@@ -1,56 +1,70 @@
 ---
 name: commander-memory-cleanup
-description: Use when an agent session needs to clean every Commander's L2 and L3 memory.
+description: Use when running weekly Commander memory cleanup or applying user-approved rule candidates.
 ---
 
 # Commander memory cleanup
 
-One agent session → one Commander at a time → checked L2 and L3.
+Observe → distill → propose → user approval → merge.
 
-## What belongs in memory
+## Goal
 
-Memory holds knowledge a future session cannot look up: the user's decisions,
-reasons, constraints, and lessons that change future judgment. Keep each fact
-with one owner. Live state, such as task IDs, Doc rows, session IDs, PR states,
-and done items, stays with its task, Doc, issue, or other owner. Memory links
-to that source instead of copying its state.
+Fight context rot. Keep only knowledge likely to be reused in the next three
+months. Record less rather than pad. Live state stays with its owner; memory
+links to it.
 
-- **L2 — `1-working-memory.md`:** one line per live item, about 20 words,
-  with a link to the task, Doc, or issue that owns it. A done item leaves L2;
-  its evidence stays in L1.
-- **L3 — `2-long-term-memory.md`:** one named rule per bullet, grouped by
-  topic, with one index line at the top. Keep dated incident stories in L1.
-  Preserve the reason when it changes how a rule should be used.
+## Memory tiers
 
-Keep each file under 64 KB (65,536 bytes). The context bundle cuts each file
-at that limit; smaller files load whole and leave more room for the task.
-When nothing remains, keep a short heading that says so.
+Use the high, medium, and low marks the Observer writes to L1.
 
-## Boundaries and evidence
+- **L1 — `0-observations.jsonl`:** append-only evidence, searched when needed;
+  never load it whole. Weekly garbage collection is the exception below.
+- **L2 — `1-working-memory.md`:** medium only: live project state. Loaded every
+  session. One line per item, about 20 words, linking to its task, Doc, or issue.
+  Done items leave.
+- **L3 — `2-long-term-memory.md`:** high only: durable rules, hard constraints,
+  and major decisions with their reason. Loaded every session. One named rule
+  per bullet, grouped by topic, with one index line on top. Dated incident
+  stories stay in L1.
 
-Change only the current Commander's `1-working-memory.md` and
-`2-long-term-memory.md`. Never change L1 (`0-observations.jsonl`),
-`COMMANDER.md`, another Commander's files during this pass, or shared files.
-Never write a secret value, including in the report.
+Low goes nowhere but L1. Keep each of L2 and L3 under 64 KB (65,536 bytes),
+where the context bundle cuts files. Smaller is better. If empty of useful
+content, retain a heading saying so.
 
-When unsure whether something is still true, check its owner or the session
-archive. Keep it if still unsure. Keep source links that let a future session
-recover the evidence. Choose the cleanup method yourself; unchanged memory is
-valid when it already meets these goals.
+## Weekly pass
 
-## Run and finish
-
-Use `happyherd commander list --json` to find every Commander. Work on one at
-a time in the same agent session. Memory lives under
+One agent session handles every Commander from `happyherd commander list --json`,
+one at a time. Memory is under
 `$HAPPYHERD_HOME_DIR/commanders/<id>/agentcontext/memory/`;
 `HAPPYHERD_HOME_DIR` defaults to `~/.happyherd`.
 
-Use [the check script](scripts/check_memory.py) with Python 3.9 or later.
-`python3 scripts/check_memory.py COMMANDER_DIR --before` prints the before-hashes;
-save them outside the Commander directory before editing. After each Commander,
-`python3 scripts/check_memory.py COMMANDER_DIR BEFORE_HASHES` checks file sizes,
-protected hashes, and secrets using the installed `systemops-preserve-ai-state`
-patterns. A failed check means that Commander is unfinished.
+Rewrite L2/L3 to their tiers: drop, merge, shorten, and move stories down.
+Preserve existing rule meaning. Remove only expired low records and records
+already merged into L3 from L1. Check doubtful items against their owner or
+the session archive; keep them if still unsure.
 
-Done means every Commander was handled within these boundaries. Report one line
-per Commander: L2 and L3 bytes before and after, and the check result.
+## Promotion and approval
+
+A new rule enters L3 or a shared rule file only after the user approves it.
+The bar is general, seen more than once, and clearly scoped. A one-off problem
+is not promoted.
+
+Write each candidate to `RULE_CANDIDATES.md` under `待批阅`: target file, exact
+change, reason including where it applies and does not, and source. Do not
+duplicate pending candidates. On a later pass, merge only candidates the user
+ticked `- [x] 批准`, then move them to `已处理`.
+
+## Roles and checks
+
+The Observer only appends to L1. This pass may write L1, L2, L3, and candidates
+for the current Commander, plus explicitly approved shared rule targets.
+Never touch `COMMANDER.md` or another Commander's files during this pass.
+Never write a secret value.
+
+[The checker](scripts/check_memory.py) is the before/after gate. With Python 3.9+,
+run `python3 scripts/check_memory.py COMMANDER_DIR --before` and save its output outside
+the Commander directory before editing. Afterward run
+`python3 scripts/check_memory.py COMMANDER_DIR BEFORE_HASHES`. A failed check is unfinished.
+
+Report one short line per Commander: L2/L3 bytes before/after, L1 records
+removed, candidates added, and check result.
