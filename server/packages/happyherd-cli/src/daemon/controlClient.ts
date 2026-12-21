@@ -412,8 +412,12 @@ export async function checkIfDaemonRunningAndCleanupStaleState(observer?: (obser
   // liveness evidence, never permission to control it: every later request must
   // still authenticate and receive its own successful response.
   const identity = await identifyRecordedDaemon(state);
-  if (identity === 'daemon') return finish(true, 'accepted-after-http-request-failed');
-  if (identity === 'unverified') return finish(true, 'accepted-without-process-identity');
+  if (identity === 'daemon' || identity === 'unverified') {
+    // A tokenless owner is alive but cannot serve protected control requests.
+    // Keep its ownership until the existing acknowledged-stop/exit handoff.
+    if (!state.controlToken) return finish(false, 'http-request-failed');
+    return finish(true, identity === 'daemon' ? 'accepted-after-http-request-failed' : 'accepted-without-process-identity');
+  }
   await discardStaleState(state);
   return finish(false, 'http-request-failed');
 }
