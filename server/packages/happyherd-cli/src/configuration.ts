@@ -1,11 +1,11 @@
 /**
  * Global configuration for the HappyHerd CLI
- * 
+ *
  * Centralizes all configuration including environment variables and paths
  * Environment files should be loaded using Node's --env-file flag
  */
 
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import packageJson from '../package.json'
@@ -28,6 +28,7 @@ class Configuration {
   public readonly settingsFile: string
   public readonly privateKeyFile: string
   public readonly daemonStateFile: string
+  public readonly legacyDaemonStateFile: string
   public readonly daemonLockFile: string
   public readonly sessionsFile: string
   public readonly credentialPoolFile: string
@@ -41,7 +42,7 @@ class Configuration {
   constructor() {
     // Check if we're running as daemon based on process args
     const args = process.argv.slice(2)
-    const isTopLevelVersionQuery = args.length === 1 && (args[0] === '--version' || args[0] === '-v')
+    const isTopLevelVersionQuery = args.includes('--version') || args.includes('-v')
     this.isDaemonProcess = args.length >= 2 && args[0] === 'daemon' && (args[1] === 'start-sync')
 
     // Directory configuration - Priority: HAPPYHERD_HOME_DIR env > default home dir
@@ -50,11 +51,29 @@ class Configuration {
     this.logsDir = join(this.happyHomeDir, 'logs')
     this.settingsFile = join(this.happyHomeDir, 'settings.json')
     this.privateKeyFile = join(this.happyHomeDir, 'access.key')
-    this.daemonStateFile = join(this.happyHomeDir, 'daemon.state.json')
+    this.legacyDaemonStateFile = join(this.happyHomeDir, 'daemon.state.json')
+    this.daemonStateFile = join(this.happyHomeDir, 'daemon.control.json')
     this.daemonLockFile = join(this.happyHomeDir, 'daemon.state.json.lock')
     this.sessionsFile = join(this.happyHomeDir, 'sessions.json')
     this.credentialPoolFile = join(this.happyHomeDir, 'credential-pools.json')
     this.credentialPoolDir = join(this.happyHomeDir, 'credential-pools')
+
+    if (!isTopLevelVersionQuery) {
+    mkdirSync(this.happyHomeDir, { recursive: true, mode: 0o700 })
+    if (process.platform !== 'win32') {
+      const dir = statSync(this.happyHomeDir)
+      const dedicatedHome = !process.env.HAPPYHERD_HOME_DIR && !lstatSync(this.happyHomeDir).isSymbolicLink()
+      if (dir.uid !== process.getuid!() || (!dedicatedHome && (dir.mode & 0o022))) {
+        console.warn(`HappyHerd home ${this.happyHomeDir} may be writable by other users. Use a private HAPPYHERD_HOME_DIR or chmod go-w on your own dedicated directory.`)
+      } else if (dedicatedHome && (dir.mode & 0o777) !== 0o700) {
+        try { chmodSync(this.happyHomeDir, 0o700) } catch { console.warn(`Could not tighten HappyHerd home permissions: ${this.happyHomeDir}`) }
+      }
+      for (const path of [this.privateKeyFile, this.daemonStateFile, this.legacyDaemonStateFile, this.sessionsFile, this.settingsFile,
+        this.sessionsFile + '.tmp', this.settingsFile + '.tmp', this.daemonLockFile, this.settingsFile + '.lock']) {
+        protectExistingFile(path)
+      }
+    }
+    }
 
     // URL precedence (both): HAPPYHERD_*_URL env > settings.<key> > default.
     // Settings are read sync here (avoid circular import with persistence.ts).
@@ -90,13 +109,28 @@ class Configuration {
     // state directories before index.ts can return its version response.
     if (!isTopLevelVersionQuery) {
       if (!existsSync(this.happyHomeDir)) {
-        mkdirSync(this.happyHomeDir, { recursive: true })
+        mkdirSync(this.happyHomeDir, { recursive: true, mode: 0o700 })
       }
       // Ensure directories exist
       if (!existsSync(this.logsDir)) {
-        mkdirSync(this.logsDir, { recursive: true })
+        mkdirSync(this.logsDir, { recursive: true, mode: 0o700 })
       }
     }
+  }
+}
+
+function protectExistingFile(path: string) {
+  let fd: number | undefined
+  try {
+    // Use the checked descriptor, not a path that another directory writer could replace.
+    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+    const file = fstatSync(fd)
+    if (!file.isFile() || file.uid !== process.getuid!() || file.nlink !== 1) throw new Error()
+    if ((file.mode & 0o777) !== 0o600) fchmodSync(fd, 0o600)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn(`Could not safely tighten HappyHerd state permissions: ${path}. Use a private, user-owned regular file.`)
+  } finally {
+    if (fd !== undefined) closeSync(fd)
   }
 }
 

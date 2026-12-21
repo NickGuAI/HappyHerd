@@ -503,11 +503,12 @@ describe('agent capability discovery', () => {
 
         expect(capabilities.agy.models.filter((model) => model.isDefault)).toEqual([
             expect.objectContaining({
-                code: 'Gemini 3.8 Flash',
+                code: 'Gemini 4 Hydrogen',
                 effortLevels: [
                     expect.objectContaining({ code: 'low', isDefault: false }),
-                    expect.objectContaining({ code: 'medium', isDefault: true }),
+                    expect.objectContaining({ code: 'medium', isDefault: false }),
                     expect.objectContaining({ code: 'high', isDefault: false }),
+                    expect.objectContaining({ code: 'xhigh', isDefault: true }),
                 ],
             }),
         ]);

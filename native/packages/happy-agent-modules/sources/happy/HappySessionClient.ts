@@ -1,3 +1,4 @@
+import { normalizeHappyPermissionMode } from "./happyPermissionModes.js";
 import { Type, type Static } from "@sinclair/typebox";
 import type { BotAvatarAsset } from "../bots/index.js";
 import { HappySessionAvatarClient, happySessionAvatarSchema } from "./HappySessionAvatar.js";
@@ -688,7 +689,7 @@ export class HappySessionClient {
         }
         const attachments = await Promise.all(this.#pendingAttachments.values());
         this.#pendingAttachments.clear();
-        const permissionMode = incoming.selection.permissionMode;
+        const permissionMode = normalizeHappyPermissionMode(incoming.selection.permissionMode);
         try {
             await this.#options.operations.submit(this.#options.context, this.#options.agentId, {
                 images: attachments.filter(

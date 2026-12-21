@@ -1222,6 +1222,7 @@ const virtualModules: Record<string, string> = {
     '@/hooks/useStreamlineLocations': `export const useStreamlineLocations = () => [];`,
     '@/sync/agentDefaults': `
         import * as actual from '${resolve(appRoot, 'sources/sync/agentDefaults.ts')}';
+        export const retirePermissionMode = actual.retirePermissionMode;
         const realDefaults = globalThis.__HAPPYHERD_FIXTURE_OPTIONS__?.agentSettings === true;
         export const agentKeys = actual.agentKeys;
         export const hasAgentDefaultOverride = actual.hasAgentDefaultOverride;

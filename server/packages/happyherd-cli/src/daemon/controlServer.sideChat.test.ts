@@ -25,7 +25,7 @@ describe('side-chat daemon control server aliases', () => {
     };
     for (const context of ['inherit', 'fresh', 'unknown']) {
       const response = await fetch(`http://127.0.0.1:${server.port}${path}`, {
-        method: 'POST', headers: { 'content-type': 'application/json' },
+        method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${server!.controlToken}` },
         body: JSON.stringify({ ...request, context }),
       });
       expect(response.status).toBe(context === 'unknown' ? 400 : 200);
@@ -63,7 +63,7 @@ describe('side-chat daemon control server aliases', () => {
 
     const response = await fetch(`http://127.0.0.1:${server.port}/side-chat`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', Authorization: `Bearer ${server!.controlToken}` },
       body: JSON.stringify({ action: alias, sessionId: 'child' }),
     });
 
@@ -111,7 +111,7 @@ describe('side-chat daemon control server aliases', () => {
     };
     const response = await fetch(`http://127.0.0.1:${server.port}/side-chat-create-with-settings`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', Authorization: `Bearer ${server!.controlToken}` },
       body: JSON.stringify({
         action: 'create',
         parentSessionId: 'parent',
@@ -130,7 +130,7 @@ describe('side-chat daemon control server aliases', () => {
 
     const emptyLaunchResponse = await fetch(`http://127.0.0.1:${server.port}/side-chat-create-with-settings`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', Authorization: `Bearer ${server!.controlToken}` },
       body: JSON.stringify({
         action: 'create',
         parentSessionId: 'parent',
@@ -141,7 +141,7 @@ describe('side-chat daemon control server aliases', () => {
     expect(emptyLaunchResponse.status).toBe(400);
     const emptyPermissionResponse = await fetch(`http://127.0.0.1:${server.port}/side-chat-create-with-settings`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', Authorization: `Bearer ${server!.controlToken}` },
       body: JSON.stringify({ action: 'create', parentSessionId: 'parent', brief, launch: { permission: ' ' } }),
     });
     expect(emptyPermissionResponse.status).toBe(400);

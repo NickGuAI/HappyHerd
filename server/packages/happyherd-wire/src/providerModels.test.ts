@@ -47,14 +47,14 @@ describe('HappyHerd provider model catalog', () => {
         expect(normalizeHappyHerdClaudeModelSlug('claude-opus-4-6')).toBe('claude-opus-4-6');
     });
 
-    it('keeps the four Antigravity logical model choices in one launch-and-UI catalog', () => {
-        expect(HAPPYHERD_AGY_EFFORTS).toEqual(['low', 'medium', 'high']);
-        expect(HAPPYHERD_DEFAULT_AGY_EFFORT).toBe('medium');
-        expect(HAPPYHERD_DEFAULT_AGY_MODEL).toBe('Gemini 3.8 Flash');
+    it('shares the approved Antigravity default and model catalog', () => {
+        expect(HAPPYHERD_AGY_EFFORTS).toEqual(['low', 'medium', 'high', 'xhigh']);
+        expect(HAPPYHERD_DEFAULT_AGY_EFFORT).toBe('xhigh');
+        expect(HAPPYHERD_DEFAULT_AGY_MODEL).toBe('Gemini 4 Hydrogen');
         expect(HAPPYHERD_AGY_MODEL_NAMES).toEqual([
-            'Gemini 3.8 Flash',
-            'Claude Sonnet 4.6 (Thinking)',
-            'Claude Opus 4.6 (Thinking)',
+            'Gemini 4 Neon', 'Gemini 4 Carbon', 'Gemini 4 Argon', 'Gemini 4 Hydrogen',
+            'Orchestrator (Neon)', 'Orchestrator (Carbon)', 'Orchestrator (Argon)',
+            'Gemini 3.8 Flash', 'Claude Opus 5.5', 'Claude Sonnet 5.5',
             'GPT-OSS 120B (Medium)',
         ]);
     });

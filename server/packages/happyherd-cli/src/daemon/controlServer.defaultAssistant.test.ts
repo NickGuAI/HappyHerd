@@ -14,7 +14,7 @@ async function fixture(overrides: Record<string, unknown> = {}) {
   return {
     spawnSession,
     post: (route: string, body?: unknown) => fetch(`http://127.0.0.1:${server!.port}${route}`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}),
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${server!.controlToken}` }, body: JSON.stringify(body ?? {}),
     }),
   };
 }

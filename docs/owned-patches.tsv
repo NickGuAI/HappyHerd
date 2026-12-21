@@ -959,3 +959,9 @@ ISSUE_523_CAPTURE_TRACK_STUBS	code-ready	test(kilv): drop tracking stubs from ca
 ISSUE_523_TRACKING_CHANGELOG_GOLDENS	code-ready	test(changelog): refresh usage tracking removal release note baselines	docs/acceptance/issue-287/golden/production-changelog-latest-entries-light-390.png
 README_ACCOUNT_SWITCHING	code-ready	docs(readme): state automatic account switching at usage limits	README.md
 ISSUE_528_CODEX_REFRESH_TIMEOUT	code-ready	fix(credentials): keep a queued Codex refresh expired after the caller times out	server/packages/happyherd-cli/src/credentialPool/codexAuth.test.ts
+UPSTREAM_SYNC_2026_12_20	code-ready	feat(upstream): reconcile approved December CLI and server updates	docs/upstream-sync-0fdb18540.md
+ISSUE_530_DAEMON_OWNER_PRESERVATION	code-ready	fix(daemon): preserve live owners after failed control probes	server/packages/happyherd-cli/src/daemon/controlClient.readiness.test.ts
+ISSUE_530_TOKENLESS_HANDOFF	code-ready	fix(daemon): require confirmed handoff for tokenless owners	server/packages/happyherd-cli/src/daemon/controlClient.legacyHandoff.test.ts
+ISSUE_530_CHANGELOG_GOLDENS	code-ready	test(changelog): refresh goldens for approved upstream notes	docs/acceptance/issue-287/golden/production-changelog-latest-entries-light-390.png
+ISSUE_530_CONTROL_AGENT_TEST_SCRATCH	code-ready	test(control-agent): initialize isolated scratch before unit tests	server/packages/happyherd-control-agent/vitest.config.ts
+ISSUE_530_CONTROL_AGENT_INTEGRATION_SCRATCH	code-ready	test(control-agent): align integration fixtures with isolated environments	server/packages/happyherd-control-agent/src/happyherd-control-agent.integration.test.ts

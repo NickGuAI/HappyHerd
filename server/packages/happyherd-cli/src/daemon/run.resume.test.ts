@@ -128,7 +128,7 @@ vi.mock('@/daemon/controlClient', () => ({
 vi.mock('@/daemon/controlServer', () => ({
   startDaemonControlServer: vi.fn(async (handlers: unknown) => {
     mocks.controlHandlers = handlers;
-    return { port: 39001, stop: vi.fn(async () => undefined) };
+    return { port: 39001, controlToken: '1'.repeat(64), stop: vi.fn(async () => undefined) };
   }),
 }));
 
@@ -539,7 +539,7 @@ describe('daemon session continuity', () => {
         const durations = await Promise.all(requests.map(async (request) => {
           const start = performance.now();
           const response = await fetch(`http://127.0.0.1:${server.port}/session-started`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(5000),
+            method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${server.controlToken}` }, signal: AbortSignal.timeout(5000),
             body: JSON.stringify({ ...request, encryption: {
               ...request.encryption, encryptionKey: request.encryption.encryptionKey.toString('base64'),
             } }),

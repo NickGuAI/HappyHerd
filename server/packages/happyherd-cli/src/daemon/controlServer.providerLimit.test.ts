@@ -18,7 +18,7 @@ describe('provider-limit daemon control route', () => {
     });
     stop = server.stop;
     const response = await fetch(`http://127.0.0.1:${server.port}/session-started`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
+      method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${server!.controlToken}` },
       body: JSON.stringify({ sessionId: 'original-session', metadata: { hostPid: 123 }, nativeResumeId: 'retained-thread' }),
     });
     expect(response.status).toBe(200);
@@ -33,7 +33,7 @@ describe('provider-limit daemon control route', () => {
     });
     stop = server.stop;
     const response = await fetch(`http://127.0.0.1:${server.port}/session-started`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
+      method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${server!.controlToken}` },
       body: JSON.stringify({ sessionId: 'original-session', metadata: { hostPid: 123 }, nativeResumeId: 'retained-thread', nativeResumeFailed: true }),
     });
     expect(response.status).toBe(200);
@@ -56,7 +56,7 @@ describe('provider-limit daemon control route', () => {
 
     const response = await fetch(`http://127.0.0.1:${server.port}/provider-limited`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', Authorization: `Bearer ${server!.controlToken}` },
       body: JSON.stringify({
         sessionId: 'dsh-session',
         provider: 'dsh',
@@ -89,7 +89,7 @@ describe('provider-limit daemon control route', () => {
 
     const response = await fetch(`http://127.0.0.1:${server.port}/provider-limited`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', Authorization: `Bearer ${server!.controlToken}` },
       body: JSON.stringify({
         sessionId: 'codex-session',
         provider: 'codex',
@@ -124,7 +124,7 @@ describe('provider-limit daemon control route', () => {
     stop = server.stop;
     const post = (body: unknown) => fetch(`http://127.0.0.1:${server.port}/credential-account-mutation-check`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', Authorization: `Bearer ${server!.controlToken}` },
       body: JSON.stringify(body),
     });
 

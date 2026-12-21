@@ -17,7 +17,7 @@ vi.mock('@/persistence', async (importOriginal) => ({
 
 import { configuration } from '@/configuration';
 import { runDoctorDaemon } from '@/ui/doctor';
-import { checkIfDaemonRunningAndCleanupStaleState, stopDaemon } from './controlClient';
+import { checkIfDaemonRunningAndCleanupStaleState, spawnDaemonSession, stopDaemon } from './controlClient';
 import { ensureDaemonRunning } from './ensureDaemonRunning';
 import { startDaemon } from './run';
 import type { DaemonReadinessObservation } from './startupReadiness';
@@ -25,7 +25,7 @@ import type { DaemonReadinessObservation } from './startupReadiness';
 // A process that accepts control connections and never answers them, the way
 // a daemon busy re-registering its sessions after a restart does.
 const unansweredServer = "require('node:http').createServer(() => {}).listen(0, '127.0.0.1', function () { console.log(this.address().port); });";
-const answeringServer = "require('node:http').createServer((q, s) => s.end('{}')).listen(0, '127.0.0.1', function () { console.log(this.address().port); });";
+const answeringServer = `require('node:http').createServer((q, s) => s.end('{"children":[]}')).listen(0, '127.0.0.1', function () { console.log(this.address().port); });`;
 const fixtures: ChildProcess[] = [];
 
 async function startProcess(args: string[], server = unansweredServer): Promise<{ pid: number; port: number; child: ChildProcess }> {
@@ -62,7 +62,7 @@ async function stateAfter(child: ChildProcess, ms: number): Promise<string> {
 
 function recordDaemon(pid: number, httpPort: number, instanceId = 'recorded-daemon', version = configuration.currentCliVersion): void {
   writeFileSync(configuration.daemonStateFile, JSON.stringify({
-    pid, httpPort, startTime: new Date().toLocaleString(), startedWithCliVersion: version, instanceId,
+    pid, httpPort, controlToken: '1'.repeat(64), startTime: new Date().toLocaleString(), startedWithCliVersion: version, instanceId,
   }));
   writeFileSync(configuration.daemonLockFile, String(pid));
 }
@@ -81,6 +81,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   for (const child of fixtures.splice(0)) child.kill('SIGKILL');
   rmSync(configuration.daemonStateFile, { force: true });
   rmSync(configuration.daemonLockFile, { force: true });
@@ -122,6 +123,44 @@ describe('a daemon too busy to answer within the request timeout', () => {
   });
 });
 
+describe.each([false, true])('unsuccessful control with an unavailable OS probe: %s', unavailable => {
+  it.each(['401', '404', 'invalid-body', 'malformed-json', 'refused', '500'])(
+    'preserves the owner on %s without launching a duplicate or granting control', async outcome => {
+      const status = /^\d+$/.test(outcome) ? Number(outcome) : 200;
+      const body = outcome === 'malformed-json' ? '{' : '{}';
+      const server = `require('node:http').createServer((q, s) => { s.statusCode = ${status}; s.end(${JSON.stringify(body)}); }).listen(0, '127.0.0.1', function () { console.log(this.address().port); });`;
+      const daemon = await startProcess(['daemon', 'start-sync'], server);
+      recordDaemon(daemon.pid, outcome === 'refused' ? await closedPort() : daemon.port);
+      const before = readFileSync(configuration.daemonStateFile, 'utf8');
+      if (unavailable) vi.stubEnv('PATH', '/nonexistent');
+
+      const observations: DaemonReadinessObservation[] = [];
+      expect(await checkIfDaemonRunningAndCleanupStaleState(value => observations.push(value))).toBe(true);
+      expect(observations).toEqual([{
+        ready: true,
+        reason: unavailable ? 'accepted-without-process-identity' : 'accepted-after-http-request-failed',
+      }]);
+      await ensureDaemonRunning();
+      expect(mocks.spawnHappyHerdCLI).not.toHaveBeenCalled();
+
+      vi.spyOn(process, 'on').mockImplementation((() => process) as typeof process.on);
+      vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+        throw new Error(`process.exit(${code})`);
+      }) as never);
+      await expect(startDaemon()).rejects.toThrow('process.exit(0)');
+      expect(mocks.acquireDaemonLock).not.toHaveBeenCalled();
+
+      // Ownership does not turn a rejected/invalid control reply into success.
+      expect(await spawnDaemonSession('.')).not.toHaveProperty('success', true);
+      await expect(stopDaemon()).rejects.toThrow('confirm');
+      expect(daemon.child.exitCode).toBeNull();
+      expect(daemon.child.signalCode).toBeNull();
+      expect(readFileSync(configuration.daemonStateFile, 'utf8')).toBe(before);
+      expect(readFileSync(configuration.daemonLockFile, 'utf8')).toBe(String(daemon.pid));
+    },
+  );
+});
+
 describe('a recorded daemon that is gone', () => {
   let started: { pid: number; port: number };
 
@@ -130,7 +169,7 @@ describe('a recorded daemon that is gone', () => {
     started = await startProcess(['daemon', 'start-sync'], answeringServer);
     mocks.spawnHappyHerdCLI.mockImplementation(() => {
       writeFileSync(configuration.daemonStateFile, JSON.stringify({
-        pid: started.pid, httpPort: started.port, startTime: new Date().toLocaleString(),
+        pid: started.pid, httpPort: started.port, controlToken: '1'.repeat(64), startTime: new Date().toLocaleString(),
         startedWithCliVersion: configuration.currentCliVersion, instanceId: 'started-daemon',
       }));
       return { unref: vi.fn() };
@@ -186,7 +225,7 @@ describe('a recorded PID that is not identified as the daemon is never signalled
     const other = await startProcess([]);
     recordDaemon(other.pid, await closedPort());
 
-    await stopDaemon();
+    await expect(stopDaemon()).rejects.toThrow('confirm');
 
     expect(await stateAfter(other.child, 500)).toBe('running');
   });
@@ -195,7 +234,7 @@ describe('a recorded PID that is not identified as the daemon is never signalled
     const other = await startProcess([]);
     recordDaemon(await threadOf(other.pid), await closedPort());
 
-    await stopDaemon();
+    await expect(stopDaemon()).rejects.toThrow('confirm');
 
     expect(await stateAfter(other.child, 500)).toBe('running');
   });
@@ -205,7 +244,7 @@ describe('a recorded PID that is not identified as the daemon is never signalled
     recordDaemon(daemon.pid, daemon.port);
     vi.stubEnv('PATH', '/nonexistent');
     try {
-      await stopDaemon();
+      await expect(stopDaemon()).rejects.toThrow('confirm');
     } finally {
       vi.unstubAllEnvs();
     }
@@ -228,20 +267,20 @@ describe('a recorded PID that is not identified as the daemon is never signalled
     expect(existsSync(configuration.daemonStateFile)).toBe(false);
   });
 
-  it('while `daemon stop` still force-stops the identified daemon when it does not answer', { timeout: 15_000 }, async () => {
+  it('while `daemon stop` also preserves an identified daemon when stop cannot be confirmed', { timeout: 15_000 }, async () => {
     const daemon = await startProcess(['daemon', 'start-sync']);
     recordDaemon(daemon.pid, daemon.port);
 
-    await stopDaemon();
+    await expect(stopDaemon()).rejects.toThrow('confirm');
 
-    expect(await stateAfter(daemon.child, 2000)).toBe('ended SIGKILL');
+    expect(await stateAfter(daemon.child, 200)).toBe('running');
   });
 });
 
 describe('a recorded PID when ps cannot run', () => {
   it('keeps the state with an explicit unverified outcome and starts no daemon', async () => {
     const other = await startProcess([]);
-    recordDaemon(other.pid, await closedPort());
+    recordDaemon(other.pid, other.port);
     const observations: DaemonReadinessObservation[] = [];
     vi.stubEnv('PATH', '/nonexistent');
     try {

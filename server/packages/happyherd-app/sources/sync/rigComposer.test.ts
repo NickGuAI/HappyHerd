@@ -292,7 +292,7 @@ describe('HappyHerd Agent composer synchronization', () => {
 
     it('opens the composer from the draft, keeps typing local until a pause, and stamps at the edit', async () => {
         apply('s', metadata({ draft: { ...lastMode, permissionMode: 'read_only', text: 'hi' }, draftUpdatedAt: 20_000 }));
-        expect(session('s')).toMatchObject({ draft: 'hi', permissionMode: 'read_only', modelMode: 'codex:shared-model', effortLevel: 'high', serviceTier: 'fast', draftUpdatedAt: 20_000 });
+        expect(session('s')).toMatchObject({ draft: 'hi', permissionMode: 'auto', modelMode: 'codex:shared-model', effortLevel: 'high', serviceTier: 'fast', draftUpdatedAt: 20_000 });
         const list = storage.getState().sessionListViewData;
 
         rigComposerSetText('s', 'hi t');
@@ -310,7 +310,7 @@ describe('HappyHerd Agent composer synchronization', () => {
         expect(writes()).toEqual([{
             sid: 's', expectedVersion: 1,
             metadata: expect.objectContaining({
-                draft: { ...lastMode, permissionMode: 'read_only', text: 'hi there' },
+                draft: { ...lastMode, permissionMode: 'auto', text: 'hi there' },
                 draftUpdatedAt: 20_002,
                 lastMode,
             }),
@@ -390,13 +390,13 @@ describe('HappyHerd Agent composer synchronization', () => {
         rigComposerSetText('s', 'about to send');
         expect(session('s').draftUpdatedAt).toBe(10_000);
         rigComposerClear('s');
-        expect(session('s')).toMatchObject({ draft: null, draftUpdatedAt: 10_001, permissionMode: 'read_only' });
+        expect(session('s')).toMatchObject({ draft: null, draftUpdatedAt: 10_001, permissionMode: 'auto' });
         await vi.advanceTimersByTimeAsync(RIG_DRAFT_DEBOUNCE_MS * 2);
         expect(writes()).toEqual([expect.objectContaining({ metadata: expect.objectContaining({ draft: null, draftUpdatedAt: 10_001, lastMode }) })]);
 
         // Echo of the clear with the daemon's previous lastMode: the captured mode stays.
         apply('s', metadata({ draftUpdatedAt: 10_001 }), 2);
-        expect(session('s').permissionMode).toBe('read_only');
+        expect(session('s').permissionMode).toBe('auto');
         // Nothing left to clear: no second write.
         rigComposerClear('s');
         await settle();

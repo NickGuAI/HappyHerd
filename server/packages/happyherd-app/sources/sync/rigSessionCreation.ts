@@ -176,7 +176,7 @@ export function getRigMachineSessionCreation(
 
     const publishedPermissionModes = records(rig.operatingModes).flatMap((mode): RigMachineModeOption[] => {
         const key = nonEmptyString(mode.code);
-        if (!key) return [];
+        if (!key || key === 'read_only' || key === 'workspace_write') return [];
         return [{
             key,
             name: nonEmptyString(mode.value) ?? key,
@@ -245,7 +245,8 @@ export function buildRigSpawnConfiguration(
     const model = creation.models.find((candidate) => candidate.key === modelKey);
     if (!model) throw new Error('The selected Rig model is unavailable.');
 
-    const permissionMode = input.permissionMode ?? creation.defaultPermissionMode;
+    const savedPermission = input.permissionMode ?? creation.defaultPermissionMode;
+    const permissionMode = savedPermission === 'read_only' || savedPermission === 'workspace_write' ? 'auto' : savedPermission;
     if (!permissionMode || !creation.permissionModes.some((mode) => mode.key === permissionMode)) {
         throw new Error('The selected Rig permission mode is unavailable.');
     }

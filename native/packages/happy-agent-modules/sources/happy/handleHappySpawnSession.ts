@@ -1,3 +1,4 @@
+import { normalizeHappyPermissionMode } from "./happyPermissionModes.js";
 import { mkdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
@@ -174,7 +175,7 @@ export async function handleHappySpawnSession(options: {
         if (!model.effortLevels.includes(effort)) {
             throw new Error("That reasoning level is not available for this model.");
         }
-        const permissionMode = request.permissionMode ?? "auto";
+        const permissionMode = normalizeHappyPermissionMode(request.permissionMode) ?? "auto";
         if (!isAgentPermissionMode(permissionMode)) {
             throw new Error("That permission mode is not one Happy Agent has.");
         }
@@ -241,7 +242,7 @@ async function handleHappyAgentSpawn(
             throw new Error("That reasoning level is not available for this model.");
         }
         const permissionMode =
-            configuration?.permissionMode ?? options.operations.defaultSpawnPermissionMode();
+            normalizeHappyPermissionMode(configuration?.permissionMode ?? options.operations.defaultSpawnPermissionMode());
         if (!isAgentPermissionMode(permissionMode)) {
             throw new Error("That permission mode is not one Happy Agent has.");
         }

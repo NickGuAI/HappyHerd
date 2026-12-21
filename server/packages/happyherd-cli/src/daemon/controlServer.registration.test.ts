@@ -15,7 +15,7 @@ describe('registration durability response', () => {
       automations: {} as Parameters<typeof startDaemonControlServer>[0]['automations'],
     });
     const response = fetch(`http://127.0.0.1:${server.port}/session-started`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${server!.controlToken}` },
       body: JSON.stringify({ sessionId: 'registration', metadata: { hostPid: 1234 } }),
     });
     await vi.waitFor(() => expect(onHappyHerdSessionWebhook).toHaveBeenCalledOnce());

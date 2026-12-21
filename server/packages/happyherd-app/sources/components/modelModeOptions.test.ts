@@ -789,8 +789,8 @@ describe('modelModeOptions', () => {
         const keys = models.map((m) => m.key);
         // the agentDefaults agy default must be selectable
         expect(keys).toContain('Gemini 3.8 Flash');
-        expect(getDefaultModelKey('agy')).toBe('Gemini 3.8 Flash');
-        expect(keys.filter((key) => key.startsWith('Gemini '))).toEqual(['Gemini 3.8 Flash']);
+        expect(getDefaultModelKey('agy')).toBe('Gemini 4 Hydrogen');
+        expect(keys.filter((key) => key.startsWith('Gemini '))).toEqual(['Gemini 4 Neon', 'Gemini 4 Carbon', 'Gemini 4 Argon', 'Gemini 4 Hydrogen', 'Gemini 3.8 Flash']);
         expect(getEffortLevelsForModel('agy', 'Gemini 3.8 Flash').map((level) => level.key))
             .toEqual(['low', 'medium', 'high']);
         // no 'default' entry — agy would receive the literal string "default" as --model
@@ -829,12 +829,10 @@ describe('modelModeOptions', () => {
         expect(models.some((model) => model.key === 'default')).toBe(false);
     });
 
-    it('renders all native HappyHerd permission codes and semantic kinds without flavor fallbacks', () => {
+    it('offers the approved HappyHerd Agent permission choices from its native catalog', () => {
         const modes = getAvailablePermissionModes('codex', rigMetadataFixture, translate);
         expect(modes.map((mode) => [mode.key, mode.name, mode.semanticKind])).toEqual([
             ['auto', 'Auto', 'safe-yolo'],
-            ['workspace_write', 'Workspace write', 'default'],
-            ['read_only', 'Read only', 'read-only'],
             ['full_access', 'Full access', 'yolo'],
         ]);
     });

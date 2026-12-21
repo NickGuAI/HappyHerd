@@ -64,7 +64,7 @@ describe('config', () => {
                     'control-dev-env', envPath, process.execPath, readConfig,
                 ], { encoding: 'utf8', env }));
                 expect(actual).toEqual({
-                    serverUrl: 'http://localhost:32123',
+                    serverUrl: 'http://127.0.0.1:32123',
                     homeDir: join(root, 'cli', 'home'),
                     credentialPath: join(root, 'cli', 'home', 'agent.key'),
                 });

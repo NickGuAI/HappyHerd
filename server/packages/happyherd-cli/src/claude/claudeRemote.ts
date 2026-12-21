@@ -75,7 +75,7 @@ export async function claudeRemote(opts: {
     onMessage: (message: SDKMessage) => void,
     onCompletionEvent?: (message: string) => void,
     onSessionReset?: () => void,
-    onSDKMetadata?: (metadata: { tools?: string[]; slashCommands?: string[]; mcpServers?: { name: string; status: string }[]; skills?: string[] }) => void,
+    onSDKMetadata?: (metadata: { tools?: string[]; slashCommands?: string[]; mcpServers?: { name: string; status: string }[]; skills?: string[]; model?: string }) => void,
     /** Per-turn plan rate-limit delta; the launcher merges it into agent state. */
     onUsageLimits?: (patch: UsageLimitsPatch) => void,
     /** Cumulative model usage restored by the provider when resuming a session. */
@@ -233,7 +233,7 @@ export async function claudeRemote(opts: {
     // Expose query control methods to permission handler
     try {
         opts.onQueryReady?.({
-            setPermissionMode: (mode: string) => response.setPermissionMode(mode as any),
+            setPermissionMode: async (mode: string) => { await response.setPermissionMode(mode as any); },
         });
     } catch (error) {
         unsubscribe();
@@ -576,6 +576,7 @@ export async function claudeRemote(opts: {
                         slashCommands: systemInit.slash_commands,
                         mcpServers: systemInit.mcp_servers?.map(s => ({ name: s.name, status: s.status })),
                         skills: systemInit.skills,
+                        model: systemInit.model,
                     });
                 }
 

@@ -26,6 +26,9 @@ export function maintainDaemonSessionRegistration(options: {
       const currentDaemonKey = daemonInstanceKey(await options.readState());
       if (!currentDaemonKey || currentDaemonKey === lastRegisteredDaemonKey) return;
       if (await options.register()) lastRegisteredDaemonKey = currentDaemonKey;
+    } catch {
+      // State can be replaced or temporarily unreadable during a daemon upgrade.
+      // Keep the provider alive and retry registration on the next interval.
     } finally {
       refreshRunning = false;
     }

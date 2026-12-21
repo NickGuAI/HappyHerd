@@ -300,6 +300,12 @@ instead of reading or editing daemon registry files or copying provider tokens.
 
 ## Authentication
 
+### Moving from HappyHerd 1.2.6 to authenticated daemon control
+
+Finish running sessions first and pause any shell startup hooks. Using the old CLI and the same HappyHerd home, run `happyherd daemon stop` and verify `happyherd daemon status` reports no running daemon. Upgrade **all** installations that share that home, then run `happyherd daemon start` and verify status with the updated CLI. A new CLI can request a graceful stop from a healthy 1.2.6 daemon, but will not register sessions with it or force-kill a PID. If stop fails, check the daemon and retry; do not delete live state/lock files.
+
+Mixed versions sharing one home are **not supported**. 1.2.6 cannot discover or register with the new daemon; its status is not authoritative and its logout can still clear shared credentials. Use distinct private `HAPPYHERD_HOME_DIR` directories and separately pair each installation if both versions are required. For a downgrade, finish sessions and stop the new daemon with the new CLI **before** launching the old one. Do not print or share `daemon.control.json`: it contains the local bearer credential.
+
 ```bash
 happyherd auth login
 happyherd auth logout

@@ -413,6 +413,7 @@ function extractConfigSelector(
   if (exactCategoryOnly && matches.length !== 1) return null;
 
   for (const option of matches) {
+    if (option.type !== 'select') continue;
     return {
       configId: option.id,
       currentCode: option.currentValue,
