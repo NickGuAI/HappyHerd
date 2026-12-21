@@ -282,6 +282,24 @@ async function setupInProcess(args: string[], dependencies: SetupDependencies): 
   }
 }
 
+async function trackerInProcess(args: string[], dependencies: Pick<SetupDependencies, 'listProjects'>): Promise<{ status: number; output: string }> {
+  for (const [key, value] of Object.entries(env())) vi.stubEnv(key, value);
+  vi.resetModules();
+  const lines: string[] = [];
+  const log = vi.spyOn(console, 'log').mockImplementation((value?: unknown) => { lines.push(String(value)); });
+  const previous = process.exitCode;
+  process.exitCode = undefined;
+  try {
+    const { handleTrackerCommand } = await import('./setup');
+    await handleTrackerCommand(args, dependencies);
+    return { status: Number(process.exitCode ?? 0), output: lines.join('\n') };
+  } finally {
+    process.exitCode = previous;
+    log.mockRestore();
+    vi.unstubAllEnvs();
+  }
+}
+
 /** Answers each terminal question in order; an unexpected question fails the test. */
 function answers(script: [RegExp, string | undefined][]): (question: string) => Promise<string | undefined> {
   return async (question) => {
@@ -626,7 +644,19 @@ describe("the place of each Project's tasks", () => {
     });
     expect(runJson(['tracker', 'show', '--project', 'Alpha']).report).toEqual({ tracker: 'ticktick', project: { id: 'p1', name: 'Alpha', place: 'Work' } });
     expect(runJson(['tracker', 'show', '--project', 'p2']).report.project).toEqual({ id: 'p2', name: 'Beta', place: 'Home' });
-    expect(runJson(['tracker', 'show', '--project', 'Gamma']).report).toEqual({ tracker: 'ticktick', project: null });
+    // A Project the account does not have is an error; a known one without a place is not chosen.
+    expect(runJson(['tracker', 'show', '--project', 'Gamma'])).toMatchObject({
+      status: 1, report: { error: 'No Project Gamma in this account. Run happyherd project list.' },
+    });
+    expect(run(['tracker', 'show', '--project', 'Gamma']).status).toBe(1);
+    const withGamma = async () => [alpha, beta, { id: 'p3', name: 'Gamma' }];
+    const known = await trackerInProcess(['show', '--project', 'Gamma', '--json'], { listProjects: withGamma });
+    expect(known.status).toBe(0);
+    expect(JSON.parse(known.output)).toEqual({ tracker: 'ticktick', project: { id: 'p3', name: 'Gamma', place: null } });
+    expect((await trackerInProcess(['show', '--project', 'p3'], { listProjects: withGamma })).output).toBe('Gamma: not chosen');
+    // Renamed in the account since setup ran: still the same Project and place.
+    const renamed = await trackerInProcess(['show', '--project', 'Alpha Two', '--json'], { listProjects: async () => [{ id: 'p1', name: 'Alpha Two' }, beta] });
+    expect(JSON.parse(renamed.output)).toEqual({ tracker: 'ticktick', project: { id: 'p1', name: 'Alpha Two', place: 'Work' } });
     expect(run(['tracker', 'show']).stdout.trim()).toBe('ticktick\nAlpha: Work\nBeta: Home');
 
     // A renamed Project keeps its place; a Project that left the account is dropped.

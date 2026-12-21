@@ -1,6 +1,7 @@
 # December 21 — Workers tell their parent when a turn ends
 
 - `happyherd session create --local --notify-parent`, run from inside a HappyHerd session, makes that session the new session's parent. After each turn of the new session, the parent gets a short message naming it and the `happyherd session inspect` command to read it, so the worker no longer sends one itself. Both sessions must be on the same machine; sessions created without the option send nothing.
+- `happyherd tracker show --project` now fails with a clear error for a Project the account does not have, instead of reporting it as not chosen.
 
 # December 21 — Keep daemon ownership after failed control requests
 
