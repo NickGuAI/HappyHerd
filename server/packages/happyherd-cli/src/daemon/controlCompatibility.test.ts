@@ -135,9 +135,10 @@ for (const generation of ['legacy', 'authenticated']) {
     });
     vi.stubGlobal('fetch', fetch);
     const observed = vi.fn();
-    expect(await checkIfDaemonRunningAndCleanupStaleState(observed)).toBe(true);
-    expect(observed).toHaveBeenCalledWith({ ready: true,
-      reason: unverified ? 'accepted-without-process-identity' : 'accepted-after-http-request-failed' });
+    const ready = generation === 'authenticated';
+    expect(await checkIfDaemonRunningAndCleanupStaleState(observed)).toBe(ready);
+    expect(observed).toHaveBeenCalledWith({ ready,
+      reason: !ready ? 'http-request-failed' : unverified ? 'accepted-without-process-identity' : 'accepted-after-http-request-failed' });
     expect(owner.identity).toHaveBeenCalledWith(state.pid);
     expect(existsSync(path)).toBe(true);
     expect(existsSync(config.daemonLockFile)).toBe(true);

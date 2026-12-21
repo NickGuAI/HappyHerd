@@ -2,6 +2,7 @@
 
 - A daemon keeps its state and session ownership when a control request is rejected, malformed, or cannot connect while its recorded process is still running or cannot be identified. Starting a session no longer launches a second daemon in these cases.
 - Failed control requests remain unsuccessful. Stopping the daemon still requires confirmation, without force-killing its process.
+- Older daemons without a control token are no longer reported as ready after a failed status probe, even when their version matches. Their state and lock remain until a confirmed graceful handoff; a replacement starts only after the old daemon acknowledges stop and exits.
 
 # December 20 — Provider and local daemon updates
 

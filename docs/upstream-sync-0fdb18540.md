@@ -48,6 +48,9 @@ independent review and PR integration.
   every operation still authenticates and checks its own response. Only positive
   stale-owner evidence permits cleanup, after rechecking the recorded owner.
   Stop requires acknowledgement and process exit, without force-killing a PID.
+  Tokenless owners remain not ready even at the same CLI version, including the
+  baseline 1.2.5 daemon with no `/status` route. Failed probes preserve their
+  state and lock while startup follows the existing confirmed-stop handoff.
 - Start the daemon after successful login without turning startup failure into
   authentication failure. Keep login/logout state ownership boundaries.
 - Retire the two Happy Agent user permission choices in favor of Auto and Full
