@@ -191,12 +191,14 @@ describe('sanitizeGrokChildEnvironment', () => {
       GEMINI_API_KEY: 'gemini-secret',
       HAPPYHERD_RECONNECT_ENCRYPTION_KEY: 'happyherd-secret',
       HAPPYHERD_AGENT_CAPABILITY_ID: 'broker-secret',
+      HAPPYHERD_SESSION_ID: 'hosting-session',
     })).toEqual({
       HOME: '/home/user',
       PATH: '/usr/bin',
       XAI_API_KEY: 'xai-secret',
       GROK_HOME: '/home/user/.grok-work',
       GROK_AUTH_PATH: '/private/grok-account/runtime-v1/auth.json',
+      HAPPYHERD_SESSION_ID: 'hosting-session',
     });
   });
 });

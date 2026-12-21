@@ -1887,6 +1887,22 @@ describe('daemon session continuity', () => {
     await expect(send).resolves.toMatchObject({ success: true, status: 'queued', sessionId, messageId: 'task-one', seq: 9 });
   });
 
+  it('leaves an archived parent archived for a turn-end notice, while an ordinary send still reaches it', async () => {
+    const { sessionId, metadata, encryption, control } = await localMessagingFixture();
+    mocks.inspectSessionAuthoritative.mockImplementation(async (session: any) => ({
+      session: { ...session, metadata: { ...session.metadata, lifecycleState: 'archived' } }, active: false,
+    }));
+    await expect(control.sendLocalMessage({ sessionId, messageId: 'turn-end-worker-1', text: 'Worker finished a turn.', unlessArchived: true }))
+      .resolves.toMatchObject({ success: false, status: 'failed', sessionId, error: `Session ${sessionId} is archived` });
+    expect(mocks.postSessionTask).not.toHaveBeenCalled();
+    expect(mocks.spawnHappyHerdCLI).not.toHaveBeenCalled();
+    const send = control.sendLocalMessage({ sessionId, messageId: 'task-one', text: 'Task' });
+    await vi.waitFor(() => expect(mocks.spawnHappyHerdCLI).toHaveBeenCalledOnce());
+    expect(mocks.postSessionTask).toHaveBeenCalledOnce();
+    control.onHappyHerdSessionWebhook(sessionId, { ...metadata, hostPid: 4321, spawnSettings: codexAdvertisedDefaultSettings }, encryption);
+    await expect(send).resolves.toMatchObject({ success: true, status: 'queued', sessionId, messageId: 'task-one' });
+  });
+
   it('reports ambiguous delivery after a lost acknowledgement without skipping or replaying a stopped duplicate', async () => {
     const { sessionId, control } = await localMessagingFixture();
     const request = { sessionId, messageId: 'task-one', text: 'Task' };
@@ -2123,6 +2139,30 @@ describe('daemon session continuity', () => {
       commander: { id: 'assistant', name: 'Assistant' }, superSession: true,
     });
     expect(prepareCommanderContext).toHaveBeenCalledWith('assistant', directory);
+  });
+
+  it.each([true, false])('hands a --notify-parent parent to the new session host and requires it persisted (persisted: %s)', async (persisted) => {
+    mocks.spawnHappyHerdCLI.mockReturnValue({ pid: 4321, kill: vi.fn(), on: vi.fn() });
+    daemonRun = startDaemon();
+    await vi.waitFor(() => expect(mocks.rpcHandlers).toBeDefined());
+    const control = mocks.controlHandlers as CapturedControlHandlers;
+    const create = control.createLocalSession({
+      directory: process.cwd(), agent: 'codex', orchestratorSessionId: 'parent-session', approvedNewDirectoryCreation: false,
+    });
+    await vi.waitFor(() => expect(mocks.spawnHappyHerdCLI).toHaveBeenCalledOnce());
+    const [, launch] = mocks.spawnHappyHerdCLI.mock.calls[0] as unknown as [string[], { env: NodeJS.ProcessEnv }];
+    expect(launch.env.HAPPYHERD_ORCHESTRATOR_SESSION_ID).toBe('parent-session');
+    control.onHappyHerdSessionWebhook('worker-created', {
+      path: process.cwd(), host: 'test-host', hostPid: 4321, machineId: 'machine-1',
+      homeDir: '/home/test', happyHomeDir: '/home/test/.happyherd', happyLibDir: '/app', happyToolsDir: '/app/tools',
+      flavor: 'codex', spawnSettings: codexAdvertisedDefaultSettings,
+      ...(persisted ? { orchestratorSessionId: 'parent-session' } : {}),
+    }, { encryptionKey: new Uint8Array(32).fill(8), encryptionVariant: 'dataKey', seq: 0, metadataVersion: 0, agentStateVersion: 0 });
+    if (persisted) {
+      await expect(create).resolves.toMatchObject({ success: true, sessionId: 'worker-created', orchestratorSessionId: 'parent-session' });
+    } else {
+      await expect(create).rejects.toThrow('Session worker-created did not persist parent session parent-session');
+    }
   });
 
   it('backfills a missing local record despite a reused stale metadata PID and spawns the same HappyHerd session', async () => {

@@ -37,6 +37,7 @@ const LocalSessionCreationRequestSchema = z.object({
   permissionMode: z.string().optional(),
   commanderId: z.string().min(1).optional(),
   isSuperSession: z.boolean().optional(),
+  orchestratorSessionId: z.string().min(1).max(256).optional(),
   approvedNewDirectoryCreation: z.boolean(),
 }).strict();
 
@@ -50,6 +51,7 @@ const LocalSessionCreationReceiptSchema = z.object({
     id: z.string(), name: z.string(), path: z.string(), workspace: z.string(), agentContextPath: z.string(),
   }).nullable(),
   superSession: z.literal(true).optional(),
+  orchestratorSessionId: z.string().optional(),
 });
 
 const CredentialAccountMutationCheckSchema = z.object({

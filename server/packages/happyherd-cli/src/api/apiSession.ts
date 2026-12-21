@@ -28,6 +28,7 @@ import {
     type ClaudeSessionProtocolState,
 } from '@/claude/utils/sessionProtocolMapper';
 import { InvalidateSync } from '@/utils/sync';
+import { sendLocalSessionMessage } from '@/daemon/localSessionClient';
 import axios from 'axios';
 import { exchangeSessionTransport, sessionTransportEndpoint, sessionTransportErrorCode, sessionTransportHttpStatus, type SessionTransportState, type SessionTransportRecoveryResult, type SessionTransportRecoveryCommand } from './sessionTransport';
 import { extractClaudeAgentOutputImages } from '@/sessionProtocol/providerOutputImages';
@@ -1136,6 +1137,8 @@ export class ApiSessionClient extends EventEmitter {
         const mapped = closeClaudeTurnWithStatus(this.claudeSessionProtocolState, status);
         this.claudeSessionProtocolState.currentTurnId = mapped.currentTurnId;
         this.enqueueSessionProtocolEnvelopes(mapped.envelopes);
+        const turnEnd = mapped.envelopes.find((envelope) => envelope.ev.t === 'turn-end');
+        if (turnEnd) this.notifyOrchestrator(turnEnd.turn ?? turnEnd.id);
     }
 
     sendCodexMessage(body: any) {
@@ -1205,6 +1208,35 @@ export class ApiSessionClient extends EventEmitter {
 
     sendSessionEvent(event: AgentSessionEvent, id: string = randomUUID()) {
         this.enqueueMessage(createSessionEventMessage(event, id), true, id);
+        // Codex, ACP and Agy report a finished turn with a ready event.
+        if (event.type === 'ready') this.notifyOrchestrator(id);
+    }
+
+    /**
+     * Tells the parent recorded by `session create --notify-parent` that this
+     * session finished a turn. The turn's messages are flushed first so the
+     * parent's inspect sees them; the turn ID keeps a repeated notice from
+     * posting twice, and an archived parent is not resumed for it.
+     */
+    private notifyOrchestrator(turnId: string): void {
+        const orchestratorSessionId = this.metadata?.orchestratorSessionId;
+        if (!orchestratorSessionId) return;
+        const title = this.metadata?.summary?.text?.trim();
+        const text = [
+            `Worker session ${this.sessionId}${title ? ` (${title})` : ''} finished a turn.`,
+            `Read it with: happyherd session inspect ${this.sessionId} --json`,
+        ].join('\n');
+        void Promise.race([this.sendSync.invalidateAndAwait(), delay(10000)])
+            .then(() => sendLocalSessionMessage({
+                sessionId: orchestratorSessionId,
+                messageId: `turn-end-${this.sessionId}-${turnId}`,
+                text,
+                unlessArchived: true,
+            }))
+            .then((receipt) => {
+                if (!receipt.success) logger.debug(`[API] Parent notice to ${orchestratorSessionId} failed: ${receipt.error}`);
+            })
+            .catch((error) => logger.debug(`[API] Parent notice to ${orchestratorSessionId} failed`, error));
     }
 
     /**

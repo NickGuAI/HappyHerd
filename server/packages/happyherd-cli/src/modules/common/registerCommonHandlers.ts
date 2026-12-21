@@ -228,6 +228,8 @@ export interface SpawnSessionOptions {
     forkedFromMessageId?: string;
     /** Source HappyHerd session for a fresh cross-provider continuation. */
     continuedFromSessionId?: string;
+    /** Local parent that gets a notice after each turn (`session create --notify-parent` only). */
+    orchestratorSessionId?: string;
     /**
      * Marks the spawned session as a hidden "side chat" of `parentSessionId`.
      * Side chats are forked from a parent session but never surface in the
