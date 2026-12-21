@@ -67,6 +67,7 @@ import { systemPrompt } from './utils/systemPrompt';
 import { usageLimitsForProviderAccount } from './utils/usageLimits';
 import {
     providerContinuationMetadataFromEnvironment,
+    orchestratorMetadataFromEnvironment,
     superSessionMetadataFromEnvironment,
     superSessionMetadataForReconnect,
 } from '@/utils/createSessionMetadata';
@@ -241,6 +242,7 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
         ...(isSideChat ? { isSideChat: true } : {}),
         ...superSessionMetadataFromEnvironment(),
         ...providerContinuationMetadataFromEnvironment(),
+        ...orchestratorMetadataFromEnvironment(),
         ...contextMetadataFromEnvironment(),
         ...automationMetadataFromEnvironment(),
         ...machineSessionSettingsMetadataFromEnvironment(),

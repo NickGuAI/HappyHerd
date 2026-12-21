@@ -765,6 +765,9 @@ export async function startDaemon(): Promise<void> {
         if (options.continuedFromSessionId) {
           extraEnv.HAPPYHERD_CONTINUED_FROM_SESSION_ID = options.continuedFromSessionId;
         }
+        if (options.orchestratorSessionId) {
+          extraEnv.HAPPYHERD_ORCHESTRATOR_SESSION_ID = options.orchestratorSessionId;
+        }
         if (options.isSideChat) {
           extraEnv.HAPPYHERD_SIDE_CHAT = '1';
         }
@@ -2245,6 +2248,9 @@ export async function startDaemon(): Promise<void> {
       if (request.isSuperSession && metadata.isSuperSession !== true) {
         throw new Error(`Session ${result.sessionId} did not persist the Super Session marker`);
       }
+      if (request.orchestratorSessionId && metadata.orchestratorSessionId !== request.orchestratorSessionId) {
+        throw new Error(`Session ${result.sessionId} did not persist parent session ${request.orchestratorSessionId}`);
+      }
       return {
         success: true,
         sessionId: result.sessionId,
@@ -2253,6 +2259,7 @@ export async function startDaemon(): Promise<void> {
         settings: HappyHerdMachineSessionSettingsSchema.parse(result.settings),
         commander,
         ...(request.isSuperSession ? { superSession: true as const } : {}),
+        ...(request.orchestratorSessionId ? { orchestratorSessionId: request.orchestratorSessionId } : {}),
       };
     };
 
@@ -2648,9 +2655,11 @@ export async function startDaemon(): Promise<void> {
       let seq: number | undefined;
       try {
         const { session } = await readOwnedLocalSession(request.sessionId);
-        if (current && (!current() || session.metadata.lifecycleState === 'archiveRequested' || session.metadata.lifecycleState === 'archived')) {
+        const archived = session.metadata.lifecycleState === 'archiveRequested' || session.metadata.lifecycleState === 'archived';
+        if (current && (!current() || archived)) {
           throw new Error('Waiting session was stopped or archived');
         }
+        if (request.unlessArchived && archived) throw new Error(`Session ${request.sessionId} is archived`);
         ({ seq } = await api.postSessionTask(session, { localId: request.messageId, text: request.text }));
         if (current && !current()) throw new Error('Waiting session was stopped');
         if (!isLocalProviderRunning(request.sessionId)) {

@@ -18,6 +18,8 @@ const GROK_CHILD_ENV_KEYS = [
   // Grok's local-home override, version-bound native auth file, and direct
   // API authentication input.
   'GROK_HOME', 'GROK_AUTH_PATH', 'XAI_API_KEY',
+  // The hosting HappyHerd session's ID, for `session create --notify-parent`.
+  'HAPPYHERD_SESSION_ID',
 ] as const;
 
 /** Give Grok only its process essentials and documented authentication inputs. */

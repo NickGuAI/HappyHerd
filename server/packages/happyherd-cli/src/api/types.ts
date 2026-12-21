@@ -436,6 +436,8 @@ export type Metadata = {
   forkedFromMessageId?: string
   /** Fresh cross-provider session linked to its source HappyHerd session. */
   continuedFromSessionId?: string
+  /** Session that created this one with `session create --notify-parent`; it gets a notice after each turn. */
+  orchestratorSessionId?: string
   /**
    * Marks a session as a hidden "side chat" forked from `parentSessionId`.
    * Side chats never appear in the top-level session list; they render only

@@ -8,6 +8,8 @@ export const LocalSessionSendRequestSchema = z.object({
   sessionId: SessionIdSchema,
   messageId: z.string().trim().min(1).max(256),
   text: z.string().min(1).max(100_000).refine(value => value.trim().length > 0),
+  /** Set by the turn-end parent notice: an archived session is left archived. */
+  unlessArchived: z.literal(true).optional(),
 }).strict();
 export const LocalSessionInspectRequestSchema = z.object({
   sessionId: SessionIdSchema,
