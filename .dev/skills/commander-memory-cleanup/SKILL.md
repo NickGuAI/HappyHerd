@@ -1,56 +1,66 @@
 ---
 name: commander-memory-cleanup
-description: Use when an agent session needs to clean every Commander's L2 and L3 memory.
+description: Use when cleaning Commander memory into rules or applying approved rule candidates.
 ---
 
 # Commander memory cleanup
 
-One agent session → one Commander at a time → checked L2 and L3.
+Fight context rot. Test usefulness over the next three months.
 
-## What belongs in memory
+## Rules and items
 
-Memory holds knowledge a future session cannot look up: the user's decisions,
-reasons, constraints, and lessons that change future judgment. Keep each fact
-with one owner. Live state, such as task IDs, Doc rows, session IDs, PR states,
-and done items, stays with its task, Doc, issue, or other owner. Memory links
-to that source instead of copying its state.
+Memory holds standing preferences, constraints, boundaries, methods and lessons
+that still apply after today's tasks: one bullet, a **bold name**, one or two
+sentences, with its reason or limit.
 
-- **L2 — `1-working-memory.md`:** one line per live item, about 20 words,
-  with a link to the task, Doc, or issue that owns it. A done item leaves L2;
-  its evidence stays in L1.
-- **L3 — `2-long-term-memory.md`:** one named rule per bullet, grouped by
-  topic, with one index line at the top. Keep dated incident stories in L1.
-  Preserve the reason when it changes how a rule should be used.
+Tasks, project/milestone status, pending decisions, handoffs, assignments, dated
+events, IDs and counts are items. Remove them from L2/L3. Look up their records
+in TickTick, the hub/PM Doc or `~/tasks`; search L1 evidence on demand. Without
+a task record, report under "items without an owner"; write it nowhere else.
 
-Keep each file under 64 KB (65,536 bytes). The context bundle cuts each file
-at that limit; smaller files load whole and leave more room for the task.
-When nothing remains, keep a short heading that says so.
+- **L2 — `1-working-memory.md`:** rules for current Projects. Archived Projects'
+  rules leave L2; general rules move to L3.
+- **L3 — `2-long-term-memory.md`:** the Commander's general rules, by topic,
+  with one index line on top.
 
-## Boundaries and evidence
+Both load every session. The 64 KiB (65,536 bytes) limit is a ceiling, not a
+size target. Do not aim for smaller files. Retain a heading if no rules remain.
 
-Change only the current Commander's `1-working-memory.md` and
-`2-long-term-memory.md`. Never change L1 (`0-observations.jsonl`),
-`COMMANDER.md`, another Commander's files during this pass, or shared files.
-Never write a secret value, including in the report.
+## No loss
 
-When unsure whether something is still true, check its owner or the session
-archive. Keep it if still unsure. Keep source links that let a future session
-recover the evidence. Choose the cleanup method yourself; unchanged memory is
-valid when it already meets these goals.
+A rule leaves memory only when:
 
-## Run and finish
+- **a:** it is no longer true or applicable; say how you know.
+- **b:** its owner already states the same rule: USER.md, hub Global Rules,
+  a skill or project guide. Keep a one-line pointer.
+- **c:** another rule absorbs it with the same condition and limit intact.
 
-Use `happyherd commander list --json` to find every Commander. Work on one at
-a time in the same agent session. Memory lives under
-`$HAPPYHERD_HOME_DIR/commanders/<id>/agentcontext/memory/`;
-`HAPPYHERD_HOME_DIR` defaults to `~/.happyherd`.
+## Approval
 
-Use [the check script](scripts/check_memory.py) with Python 3.9 or later.
-`python3 scripts/check_memory.py COMMANDER_DIR --before` prints the before-hashes;
-save them outside the Commander directory before editing. After each Commander,
-`python3 scripts/check_memory.py COMMANDER_DIR BEFORE_HASHES` checks file sizes,
-protected hashes, and secrets using the installed `systemops-preserve-ai-state`
-patterns. A failed check means that Commander is unfinished.
+Rules drawn from L1 and not stated in L2/L3 need user approval. Put new rules
+in `RULE_CANDIDATES.md` under `待批阅`: target, exact change, reason with applicable
+and excluded scope, and source. Merge only user-ticked `- [x] 批准` candidates;
+move them to `已处理`. Rewording, merging or shortening existing rules needs no
+approval, even if buried in item lines.
 
-Done means every Commander was handled within these boundaries. Report one line
-per Commander: L2 and L3 bytes before and after, and the check result.
+## Pass and gate
+
+One session handles every Commander from `happyherd commander list --json`,
+one at a time. Memory: `$HAPPYHERD_HOME_DIR/commanders/<id>/agentcontext/memory/`.
+The home defaults to `~/.happyherd`; it may be a copy selected through
+`$HAPPYHERD_HOME_DIR`. Check doubtful rules against owners or the session archive;
+keep if unsure.
+
+The Observer only appends to L1 (`0-observations.jsonl`); never load it whole.
+This pass only removes whole L1 lines: expired low records or records already
+merged into L3. Never edit or add lines. Never change `COMMANDER.md`, another
+Commander's files, unapproved shared rules, or write secrets.
+
+[Checker](scripts/check_memory.py), Python 3.9+:
+`python3 scripts/check_memory.py COMMANDER_DIR BEFORE_HASHES BACKUP_DIR --before`
+copies L1/L2/L3. Use fresh paths outside the Commander directory. After editing,
+omit `--before` to check. Failure means unfinished.
+
+Report one short line per Commander: L2/L3 bytes before/after; rules kept,
+merged, dropped by a/b/c; items removed; "items without an owner" count;
+candidates added; check result; backup folder. Then one line per ownerless item.

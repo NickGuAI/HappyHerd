@@ -18,7 +18,8 @@ class SkillContractTests(unittest.TestCase):
     def test_memory_tiers_and_configured_home_are_documented(self):
         text = SKILL.read_text(encoding="utf-8")
         for name in ("HAPPYHERD_HOME_DIR", "0-observations.jsonl",
-                     "1-working-memory.md", "2-long-term-memory.md", "COMMANDER.md"):
+                     "1-working-memory.md", "2-long-term-memory.md", "COMMANDER.md",
+                     "RULE_CANDIDATES.md"):
             with self.subTest(name=name):
                 self.assertIn(name, text)
 
