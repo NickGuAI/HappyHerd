@@ -34,31 +34,39 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("commander", type=Path)
     parser.add_argument("before_hashes", type=Path)
+    parser.add_argument("backup_dir", type=Path)
     parser.add_argument("--before", action="store_true")
     args = parser.parse_args(argv)
     try:
-        snapshot = Path(str(args.before_hashes) + ".l1")
         if any(path.resolve().is_relative_to(args.commander.resolve())
-               for path in (args.before_hashes, snapshot)):
+               for path in (args.before_hashes, args.backup_dir)):
             raise ValueError("Snapshots must be outside the Commander directory")
         allowed = {MEMORY / name for name in WRITABLE}
         hashes = {str(path.relative_to(args.commander)): hashlib.sha256(path.read_bytes()).hexdigest()
                   for path in args.commander.rglob("*")
                   if path.is_file() and path.relative_to(args.commander) not in allowed}
         l1 = args.commander / MEMORY / WRITABLE[0]
-        original = l1.read_bytes() if args.before else snapshot.read_bytes()
-        hashes[str(MEMORY / WRITABLE[0])] = hashlib.sha256(original).hexdigest()
+        source = args.commander / MEMORY if args.before else args.backup_dir
+        originals = {name: (source / name).read_bytes() for name in WRITABLE[:3]}
+        hashes.update({str(MEMORY / name): hashlib.sha256(data).hexdigest()
+                       for name, data in originals.items()})
         if args.before:
-            snapshot.write_bytes(original)
+            if args.before_hashes.exists() or args.before_hashes.is_symlink():
+                raise FileExistsError("The hashes file already exists")
+            args.backup_dir.mkdir(mode=0o700)
+            for name, data in originals.items():
+                with (args.backup_dir / name).open("xb") as backup:
+                    backup.write(data)
             encoded = json.dumps(hashes, sort_keys=True)
-            args.before_hashes.write_text(encoded, encoding="utf-8")
+            with args.before_hashes.open("x", encoding="utf-8") as output:
+                output.write(encoded)
             print(encoded)
             return 0
         before = json.loads(args.before_hashes.read_text(encoding="utf-8"))
         if hashes != before:
-            print("FAIL: protected files or the L1 snapshot changed.", file=sys.stderr)
+            print("FAIL: protected files or the memory backups changed.", file=sys.stderr)
             return 1
-        before_lines = original.splitlines(keepends=True)
+        before_lines = originals[WRITABLE[0]].splitlines(keepends=True)
         after_lines = l1.read_bytes().splitlines(keepends=True)
         remaining = iter(before_lines)
         if not all(any(line == old for old in remaining) for line in after_lines):
