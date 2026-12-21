@@ -90,7 +90,7 @@ export function resolveMessageModeMeta(
             ?? session.metadata?.currentOperatingModeCode
             ?? session.metadata?.permissionMode
             ?? session.metadata?.session?.permissionMode;
-        if (permissionMode) meta.permissionMode = permissionMode;
+        if (permissionMode) meta.permissionMode = retirePermissionMode(permissionMode, 'rig');
         if (session.serviceTier !== undefined) meta.serviceTier = session.serviceTier;
         else if (composerMode) meta.serviceTier = composerMode.serviceTier;
 

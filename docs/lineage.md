@@ -6,13 +6,19 @@ HappyHerd preserves Happy's complete Git history as a subtree at `server/`.
 - Remote name: `upstream`
 - Import mode: `git subtree` without `--squash`
 - Upstream base: `971d608923f175d3d63af7c204e8c036206b3e99`
-- Latest integrated upstream: `9b13e34ae00571b6c904c807e3c81b57787d53eb`
+- Latest integrated upstream: `0fdb18540d4060751d4c199ed05e8e8015595c33`
 - Upstream base tag: `happy-upstream-base-2026-08-02`
 - Upstream base tree: `6d164e9b8cbd254becf3e3a4d26179830d74d547`
 - Distribution shell: `b7ebaba52aa2072b474fd59e515ef5102dd60945`
 - Lineage merge: `7a52067b800d6a1f5349ddad44707074373b8342`
 - Pristine materialization: `e6e81cf389ec4b59af00994ab3b605d40ee89054`
 - Product rename in G0/A1-A6: none
+
+The 2026-12-20 approved sync retains upstream history through
+`0fdb18540d4060751d4c199ed05e8e8015595c33` as the second parent of the
+non-squashed merge `65c8ef9a8`. The structural merge preserves the distribution
+baseline; the following owned adaptation integrates the approved CLI, daemon,
+provider and TypeScript server changes. See [the sync report](upstream-sync-0fdb18540.md).
 
 The 2026-11-13 approved sync retains upstream history through
 `9b13e34ae00571b6c904c807e3c81b57787d53eb` as the second parent of the

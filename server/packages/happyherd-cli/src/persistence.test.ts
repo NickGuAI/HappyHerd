@@ -174,7 +174,7 @@ describe('daemon state and lock ownership', () => {
         await clearDaemonState({ pid: 4321, instanceId: 'stopping' });
 
         expect(existsSync(mockConfiguration.daemonStateFile)).toBe(kept);
-        expect(existsSync(mockConfiguration.daemonLockFile)).toBe(pid !== 4321);
+        expect(existsSync(mockConfiguration.daemonLockFile)).toBe(kept);
     });
 
     it('still clears a stale daemon\'s files when no owner is given', async () => {

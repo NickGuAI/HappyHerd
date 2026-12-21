@@ -4,8 +4,8 @@
 
 set -eu
 
-dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-root=$(CDPATH= cd -- "$dir/.." && pwd)
+dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+root=$(CDPATH='' cd -- "$dir/.." && pwd)
 source="$root/native/happyherd-capability.c"
 archives="$root/tools/archives"
 sdkroot=${SDKROOT:-}
@@ -24,7 +24,9 @@ if [ "$#" -eq 0 ]; then
 fi
 
 mkdir -p "$archives"
-build_root=$(mktemp -d "${TMPDIR:-/tmp}/happyherd-capability.XXXXXX")
+mkdir -p "$root/.context"
+build_root=$(mktemp -d "$root/.context/happyherd-capability.XXXXXXXX")
+export TMPDIR="$build_root" TEMP="$build_root" TMP="$build_root"
 trap 'rm -rf "$build_root"' EXIT INT TERM
 
 for platform in "$@"; do

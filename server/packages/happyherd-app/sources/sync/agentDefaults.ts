@@ -102,6 +102,7 @@ export function retirePermissionMode<T extends string | null | undefined>(
     mode: T,
     flavor: string | null | undefined,
 ): T | string {
+    if (flavor === 'rig' && (mode === 'read_only' || mode === 'workspace_write')) return 'auto';
     if (flavor === null || flavor === undefined || flavor === 'claude' || flavor === 'grok' || flavor === 'dsh' || flavor === 'rig') {
         return mode;
     }

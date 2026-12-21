@@ -165,6 +165,7 @@ describe('daemon spawn mode arguments', () => {
             'agy',
             '--permission-mode', 'bypassPermissions',
             '--model', 'Gemini 3.1 Pro (High)',
+            '--effort', 'high',
         ]);
     });
 });

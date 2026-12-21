@@ -53,7 +53,7 @@ describe.each(['legacy', 'dataKey'] as const)('local voice RPC over %s machine e
                 params: encodeBase64(encrypt(machine.encryptionKey, encryptionVariant, {})),
             });
             const status = LocalVoiceStatusSchema.parse(decrypt(machine.encryptionKey, encryptionVariant, decodeBase64(response)));
-            expect(status).toMatchObject({ stt: { state: 'unsupported' }, tts: { state: 'not-installed' } });
+            expect(status).toMatchObject({ stt: { state: process.platform === 'darwin' ? 'not-installed' : 'unsupported' }, tts: { state: 'not-installed' } });
             const service = (client as unknown as { localVoiceService: { root: string } }).localVoiceService;
             expect(service.root).toBe(join(happyHomeDir, 'local-voice'));
             await expect(stat(join(happyHomeDir, 'local-voice', 'operations'))).rejects.toMatchObject({ code: 'ENOENT' });

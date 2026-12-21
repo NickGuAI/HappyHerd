@@ -17,18 +17,6 @@ export const HAPPY_PERMISSION_MODES = [
         value: "Auto",
     },
     {
-        code: "workspace_write",
-        description: "Allows workspace changes while blocking shell network and outside writes.",
-        kind: "default",
-        value: "Workspace write",
-    },
-    {
-        code: "read_only",
-        description: "Allows inspection without workspace changes or shell network access.",
-        kind: "read-only",
-        value: "Read only",
-    },
-    {
         code: "full_access",
         description: "Removes Happy Agent's filesystem, shell, and network restrictions.",
         kind: "yolo",
@@ -40,3 +28,8 @@ export const HAPPY_PERMISSION_MODES = [
     kind: HappyPermissionModeKind;
     value: string;
 }[];
+
+/** Migrate saved user selections; internal review contexts retain their own policy. */
+export function normalizeHappyPermissionMode(mode: string | null | undefined) {
+    return mode === "workspace_write" || mode === "read_only" ? "auto" : mode;
+}

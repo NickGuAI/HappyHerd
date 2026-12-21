@@ -1,3 +1,4 @@
+import { postToControlServer } from '@/daemon/controlClient';
 import { z } from 'zod';
 import { readDaemonState } from '@/persistence';
 import { SessionTransportStatusSchema } from '@/api/sessionTransport';
@@ -65,13 +66,7 @@ async function postLocalSessionRequest(route: string, body: unknown): Promise<un
   } catch {
     throw new Error('The recorded HappyHerd daemon is not running');
   }
-  const response = await fetch(`http://127.0.0.1:${state.httpPort}${route}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    // Send includes an authoritative read, encrypted post, and optional resume.
-    signal: AbortSignal.timeout(240_000),
-  });
+  const response = await postToControlServer(state, route, body, 240_000);
   const result = await response.json() as { message?: unknown; error?: unknown };
   if (!response.ok) {
     const message = typeof result.message === 'string' ? result.message

@@ -44,13 +44,15 @@ export async function claudeLocal(opts: {
     onThinkingChange?: (thinking: boolean) => void,
     claudeEnvVars?: Record<string, string>,
     claudeArgs?: string[],
+    /** `happyherd --model`: HappyHerd consumes the flag, so it is passed on here. */
+    model?: string,
     allowedTools?: string[],
     appendSystemPrompt?: string,
     sandboxConfig?: SandboxConfig,
 } & ({ hookSettingsPath: string; hookSettingsPort: number } | { hookSettingsPath?: undefined; hookSettingsPort?: undefined })) {
 
     // Ensure project directory exists
-    const projectDir = getProjectPath(opts.path);
+    const projectDir = getProjectPath(opts.path, { ...process.env, ...opts.claudeEnvVars });
     mkdirSync(projectDir, { recursive: true });
 
     // Check if claudeArgs contains --continue or --resume (user passed these flags)
@@ -241,6 +243,10 @@ export async function claudeLocal(opts: {
 
             if (opts.allowedTools && opts.allowedTools.length > 0) {
                 args.push('--allowedTools', opts.allowedTools.join(','));
+            }
+
+            if (opts.model && !opts.claudeArgs?.includes('--model')) {
+                args.push('--model', opts.model);
             }
 
             // Add custom Claude arguments

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "generatedBy": "scripts/generate-ui-surface-inventory.mjs",
-  "sourceFingerprint": "70039095f0cce90d949634179e984620d4ddf81379d37fcdbfbdab075129ff75",
+  "sourceFingerprint": "13932ce9df695ae5ed356ddacf5a3cf58b0027fc64cc29c93cecd962019b9898",
   "routeCount": 45,
   "surfaceCount": 349,
   "hardcodedCopyCount": 0,

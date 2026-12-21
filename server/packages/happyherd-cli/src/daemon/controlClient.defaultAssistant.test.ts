@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/persistence', () => ({
-  readDaemonState: vi.fn(async () => ({ pid: 4321, httpPort: 39001 })),
+  readDaemonState: vi.fn(async () => ({ pid: 4321, httpPort: 39001, controlToken: '1'.repeat(64) })),
   clearDaemonState: vi.fn(),
 }));
 vi.mock('@/ui/logger', () => ({ logger: { debug: vi.fn() } }));
@@ -24,7 +24,7 @@ describe('local Assistant transport', () => {
 
     await expect(ensureDaemonAssistant(fresh)).resolves.toEqual(receipt);
     expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:39001/ensure-assistant', expect.objectContaining({
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fresh ? { fresh: true } : {}),
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${'1'.repeat(64)}` }, body: JSON.stringify(fresh ? { fresh: true } : {}),
     }));
   });
 

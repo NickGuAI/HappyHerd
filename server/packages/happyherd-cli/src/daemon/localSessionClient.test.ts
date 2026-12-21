@@ -8,7 +8,7 @@ const queued = { schemaVersion: 1, type: 'session-message', success: true, statu
 const fetchMock = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks(); vi.stubGlobal('fetch', fetchMock);
-  readDaemonState.mockResolvedValue({ pid: 1234, httpPort: 39001 });
+  readDaemonState.mockResolvedValue({ pid: 1234, httpPort: 39001, controlToken: '1'.repeat(64) });
   vi.spyOn(process, 'kill').mockImplementation(() => true);
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -22,7 +22,7 @@ describe('local daemon session transport', () => {
     respond(queued);
     await expect(sendLocalSessionMessage(request)).resolves.toEqual(queued);
     expect(fetchMock).toHaveBeenCalledWith('http://127.0.0.1:39001/session-send', expect.objectContaining({
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request),
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${'1'.repeat(64)}` }, body: JSON.stringify(request),
     }));
     expect(process.kill).toHaveBeenCalledExactlyOnceWith(1234, 0);
   });

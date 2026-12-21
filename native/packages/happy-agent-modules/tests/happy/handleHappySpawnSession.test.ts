@@ -364,7 +364,7 @@ describe("starting a catalog-owned Happy Agent session", () => {
         expect(spawn.started[0]).toMatchObject({
             effort: "medium",
             modelId: "gpt-5.6-sol",
-            permissionMode: "read_only",
+            permissionMode: "auto",
             providerId: "codex",
         });
     });

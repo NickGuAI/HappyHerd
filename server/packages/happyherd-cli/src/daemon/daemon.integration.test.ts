@@ -15,6 +15,7 @@ import type { Metadata } from '@/api/types';
 import { getIntegrationEnv } from '@/testing/currentIntegrationEnv';
 import { configuration } from '@/configuration';
 import {
+  checkIfDaemonRunningAndCleanupStaleState,
   listDaemonSessions,
   notifyDaemonSessionStarted,
   spawnDaemonSession,
@@ -153,9 +154,11 @@ describe('Daemon Integration Tests', { timeout: 180_000 }, () => {
     const stopResults = await Promise.all(sessionIds.map(sessionId => stopDaemonSession(sessionId)));
     expect(stopResults.every(r => r), 'Not all sessions reported stopped').toBe(true);
 
-    // Verify all sessions are stopped
-    const emptySessions = await listDaemonSessions();
-    expect(emptySessions).toHaveLength(0);
+    // Stop acknowledges SIGTERM. The daemon retains each session until its
+    // child actually exits, and an unreachable daemon also lists no children.
+    await waitFor(async () => (await listDaemonSessions()).length === 0, 15_000);
+    expect(await checkIfDaemonRunningAndCleanupStaleState()).toBe(true);
+    expect(await listDaemonSessions()).toHaveLength(0);
   });
 
   it('should handle daemon stop request gracefully', async () => {    
@@ -178,8 +181,9 @@ describe('Daemon Integration Tests', { timeout: 180_000 }, () => {
     if (!terminalHappyHerdProcess || !terminalHappyHerdProcess.pid) {
       throw new Error('Failed to spawn terminal happyherd process');
     }
-    // Give time to start & report itself
-    await new Promise(resolve => setTimeout(resolve, 5_000));
+    await waitFor(async () => (await listDaemonSessions()).some(
+      session => session.pid === terminalHappyHerdProcess.pid,
+    ), 15_000);
 
     // Spawn a daemon session
     const spawnResponse = await spawnDaemonSession(integrationEnv.projectPath, 'daemon-session-bbb');
@@ -205,7 +209,7 @@ describe('Daemon Integration Tests', { timeout: 180_000 }, () => {
     expect(daemonSession.startedBy).toBe('daemon');
 
     // Clean up both sessions
-    await stopDaemonSession('terminal-session-aaa');
+    await stopDaemonSession(terminalSession.happySessionId);
     await stopDaemonSession(daemonSession.happySessionId);
     
     // Also kill the terminal process directly to be sure
@@ -232,7 +236,7 @@ describe('Daemon Integration Tests', { timeout: 180_000 }, () => {
   it('should not allow starting a second daemon', async () => {
     // Daemon is already running from beforeEach
     // Try to start another daemon
-    const secondChild = spawn('pnpm', ['tsx', 'src/index.ts', 'daemon', 'start-sync'], {
+    const secondChild = spawn(process.execPath, ['dist/index.mjs', 'daemon', 'start-sync'], {
       cwd: process.cwd(),
       env: process.env,
       stdio: ['ignore', 'pipe', 'pipe']

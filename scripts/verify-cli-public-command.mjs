@@ -9,7 +9,6 @@ const cliRoot = join(root, 'server/packages/happyherd-cli');
 const manifest = JSON.parse(readFileSync(join(cliRoot, 'package.json'), 'utf8'));
 const workspaceManifest = JSON.parse(readFileSync(join(root, 'server/package.json'), 'utf8'));
 const workspaceYaml = readFileSync(join(root, 'server/pnpm-workspace.yaml'), 'utf8');
-const cliSmokeWorkflow = readFileSync(join(root, 'server/.github/workflows/cli-smoke-test.yml'), 'utf8');
 const qualityWorkflow = readFileSync(join(root, '.github/workflows/quality-gates.yml'), 'utf8');
 const hostInstaller = readFileSync(join(root, 'scripts/install-host-cli.sh'), 'utf8');
 
@@ -31,14 +30,9 @@ assert.equal(
 );
 assert(workspaceManifest.workspaces?.packages?.includes('packages/happyherd-cli'), 'the workspace must retain packages/happyherd-cli');
 assert(workspaceYaml.includes('packages/happyherd-cli'), 'pnpm must discover the renamed native package');
-assert(cliSmokeWorkflow.includes('happyherd-cli-prefix/bin/happy'), 'Linux pack smoke must inspect its isolated prefix');
-assert(cliSmokeWorkflow.includes('%NPM_PREFIX%\\happy.cmd'), 'Windows pack smoke must inspect its isolated prefix');
-assert(!cliSmokeWorkflow.includes('command -v happy >/dev/null'), 'Linux smoke must preserve unrelated happy commands');
-assert(!cliSmokeWorkflow.includes('where happy >nul'), 'Windows smoke must preserve unrelated happy commands');
-assert.equal(
-  cliSmokeWorkflow.match(/pnpm --filter happyherd-control-agent --fail-if-no-match build/g)?.length,
-  2,
-  'Linux and Windows pack smoke must build the CLI workspace dependency',
+assert(
+  qualityWorkflow.includes('node packages/happyherd-cli/bin/happyherd.mjs --version'),
+  'the retained quality workflow must execute the built public CLI',
 );
 assert(
   qualityWorkflow.includes(

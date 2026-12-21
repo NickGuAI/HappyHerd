@@ -27,7 +27,7 @@ import { discoverClaudeModels } from '@/claude/sdk/modelDiscovery';
 import { resolveClaudeCodeExecutable } from '@/claude/sdk/claudeExecutable';
 import { DefaultTransport } from '@/agent/transport';
 import { KNOWN_ACP_AGENTS, sanitizeGrokChildEnvironment } from '@/agent/acp/acpAgentConfig';
-import { AGY_MODELS, AGY_EFFORTS, DEFAULT_AGY_MODEL, DEFAULT_AGY_EFFORT } from '@/agy/constants';
+import { AGY_MODELS, AGY_EFFORTS_BY_MODEL, discoverAgyModelOptions, pickDefaultAgyModel, DEFAULT_AGY_MODEL, DEFAULT_AGY_EFFORT } from '@/agy/constants';
 import type { InitializeResponse, SessionConfigOption } from '@agentclientprotocol/sdk';
 
 type CapabilityOption = AgentCapabilityCatalog['models'][number];
@@ -937,9 +937,7 @@ export function buildBaselineAgentCapabilities(availability: CLIAvailability): C
             sources: { models: 'happyherd-release-catalog', effortLevels: 'model-name', permissionModes: 'happyherd-launch-profile' },
             models: AGY_MODELS.map((model) => ({
                 ...option(model, model, undefined, model === DEFAULT_AGY_MODEL),
-                effortLevels: model === DEFAULT_AGY_MODEL
-                    ? AGY_EFFORTS.map((effort) => option(effort, effort, undefined, effort === DEFAULT_AGY_EFFORT))
-                    : [],
+                effortLevels: (AGY_EFFORTS_BY_MODEL[model] ?? []).map((effort) => option(effort, effort, undefined, effort === (AGY_EFFORTS_BY_MODEL[model]?.includes(DEFAULT_AGY_EFFORT) ? DEFAULT_AGY_EFFORT : 'medium'))),
             })),
             effortLevels: [],
             permissionModes: [option('default'), option('bypassPermissions', 'bypass permissions')],
@@ -961,6 +959,7 @@ async function readCodexModels(processEnvironment?: NodeJS.ProcessEnv): Promise<
 export async function detectAgentCapabilities(
     availability: CLIAvailability,
     opts?: {
+        loadAgyModels?: typeof discoverAgyModelOptions;
         loadClaudeModels?: () => Promise<ModelInfo[]>;
         claudeProcessEnvironment?: NodeJS.ProcessEnv;
         loadCodexModels?: () => Promise<ModelListEntry[]>;
@@ -973,6 +972,18 @@ export async function detectAgentCapabilities(
     },
 ): Promise<CapabilityDiscoveryResult> {
     const catalogs = buildBaselineAgentCapabilities(availability);
+    if (availability.agy && catalogs.agy) {
+        const models = await (opts?.loadAgyModels ?? discoverAgyModelOptions)();
+        if (models?.length) {
+            const defaultModel = pickDefaultAgyModel(models.map(model => model.code));
+            catalogs.agy.models = models.map(model => ({
+                ...option(model.code, model.value, model.description, model.code === defaultModel),
+                effortLevels: (AGY_EFFORTS_BY_MODEL[model.code] ?? []).map(effort => option(effort, effort, undefined,
+                    effort === (AGY_EFFORTS_BY_MODEL[model.code]?.includes(DEFAULT_AGY_EFFORT) ? DEFAULT_AGY_EFFORT : 'medium'))),
+            }));
+            catalogs.agy.sources.models = 'agy models';
+        }
+    }
     let grokCapabilityError: string | undefined;
     let dshCapabilityError: string | undefined;
 

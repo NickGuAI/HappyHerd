@@ -35,9 +35,11 @@ describe('startMetricsServer', () => {
     afterEach(() => {
         delete process.env.METRICS_ENABLED;
         delete process.env.METRICS_PORT;
+        delete process.env.METRICS_HOST;
     });
 
     it('binds to the explicit private host used by the self-host runtime', async () => {
+        process.env.METRICS_HOST = '0.0.0.0';
         await startMetricsServer({ host: '127.0.0.1' });
 
         expect(mocks.listen).toHaveBeenCalledWith({
@@ -45,4 +47,10 @@ describe('startMetricsServer', () => {
             port: 19090,
         });
     });
+    it('uses the deployment metrics host when no caller overrides it', async () => {
+        process.env.METRICS_HOST = '127.0.0.2';
+        await startMetricsServer();
+        expect(mocks.listen).toHaveBeenCalledWith({ host: '127.0.0.2', port: 19090 });
+    });
+
 });

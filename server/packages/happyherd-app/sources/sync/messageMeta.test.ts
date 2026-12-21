@@ -77,7 +77,7 @@ describe('resolveMessageModeMeta', () => {
         expect(resolveMessageModeMeta({
             permissionMode: null, modelMode: null, effortLevel: null,
             metadata: { flavor: 'agy' },
-        } as any)).toEqual({ permissionMode: 'default', model: 'Gemini 3.8 Flash', effort: 'medium' });
+        } as any)).toEqual({ permissionMode: 'default', model: 'Gemini 4 Hydrogen', effort: 'xhigh' });
     });
 
     it('preserves saved Antigravity model receipt and omits unsupported effort', () => {

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Metadata } from '@/api/types';
 
 const mocks = vi.hoisted(() => ({
-  readDaemonState: vi.fn(async () => ({ pid: 4321, httpPort: 39001 })),
+  readDaemonState: vi.fn(async () => ({ pid: 4321, httpPort: 39001, controlToken: '1'.repeat(64) })),
   stopWatcher: vi.fn(),
   maintain: vi.fn(() => mocks.stopWatcher),
 }));

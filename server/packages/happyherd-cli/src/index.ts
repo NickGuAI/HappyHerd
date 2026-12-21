@@ -503,14 +503,16 @@ Conversation history is preserved on the server, but in-flight tool calls are in
       let effort: string | undefined;
       let permissionMode: AgyPermissionMode | undefined;
       for (let i = 1; i < args.length; i++) {
-        if (args[i] === '--started-by') {
+        if (args[i] === '--started-by' && i + 1 < args.length) {
           startedBy = args[++i] as 'daemon' | 'terminal';
+        } else if (args[i] === '--happyherd-starting-mode' && i + 1 < args.length) {
+          i++;
         } else if (args[i] === '--verbose') {
           verbose = true;
         } else if (args[i] === '--model') {
           model = args[++i];
         } else if (args[i] === '--effort') {
-          effort = z.enum(['low', 'medium', 'high']).parse(args[++i]);
+          effort = z.enum(['low', 'medium', 'high', 'xhigh']).parse(args[++i]);
         } else if (args[i] === '--permission-mode') {
           permissionMode = parseAgyPermissionMode(args[++i]);
         }
@@ -626,8 +628,11 @@ Conversation history is preserved on the server, but in-flight tool calls are in
       await startDaemon()
       process.exit(0)
     } else if (daemonSubcommand === 'stop') {
-      await stopDaemon()
-      process.exit(0)
+      try { await stopDaemon() } catch (error) {
+        console.error(error instanceof Error ? error.message : 'Could not stop daemon')
+        process.exitCode = 1
+      }
+      return
     } else if (daemonSubcommand === 'status') {
       await runDoctorDaemon()
       process.exit(0)
@@ -700,8 +705,6 @@ ${chalk.bold('To clean up runaway processes:')} Use ${chalk.cyan('happyherd doct
         unknownArgs.push(arg)
       } else if (arg === '-v' || arg === '--version') {
         showVersion = true
-        // Also pass through to claude (will show after our version)
-        unknownArgs.push(arg)
       } else if (arg === '--happyherd-starting-mode') {
         options.startingMode = z.enum(['local', 'remote']).parse(args[++i])
       } else if (arg === '--yolo') {
@@ -849,9 +852,21 @@ ${chalk.bold.cyan('Claude Code Options (from `claude --help`):')}
       process.exit(0)
     }
 
-    // A standalone top-level version flag returned before command dispatch.
-    // Retain passthrough behavior only when it accompanies other Claude args.
-    if (showVersion) console.log(`happyherd version: ${packageJson.version}`)
+    // Show version
+    if (showVersion) {
+      console.log(`happyherd version: ${packageJson.version}`)
+      // Version probes run without a terminal or credentials. Preserve the
+      // optional Claude version without starting a session, sign-in or daemon.
+      try {
+        const version = execFileSync(process.execPath, [claudeCliPath, '--version'], {
+          encoding: 'utf8', windowsHide: true, timeout: 5_000, stdio: ['ignore', 'pipe', 'pipe'],
+        })
+        process.stdout.write(version)
+      } catch {
+        // Claude may be absent from a fresh HappyHerd installation.
+      }
+      return
+    }
 
     // Normal flow - auth and machine setup
     const {
