@@ -962,3 +962,4 @@ ISSUE_528_CODEX_REFRESH_TIMEOUT	code-ready	fix(credentials): keep a queued Codex
 UPSTREAM_SYNC_2026_12_20	code-ready	feat(upstream): reconcile approved December CLI and server updates	docs/upstream-sync-0fdb18540.md
 ISSUE_530_DAEMON_OWNER_PRESERVATION	code-ready	fix(daemon): preserve live owners after failed control probes	server/packages/happyherd-cli/src/daemon/controlClient.readiness.test.ts
 ISSUE_530_TOKENLESS_HANDOFF	code-ready	fix(daemon): require confirmed handoff for tokenless owners	server/packages/happyherd-cli/src/daemon/controlClient.legacyHandoff.test.ts
+ISSUE_530_CHANGELOG_GOLDENS	code-ready	test(changelog): refresh goldens for approved upstream notes	docs/acceptance/issue-287/golden/production-changelog-latest-entries-light-390.png
