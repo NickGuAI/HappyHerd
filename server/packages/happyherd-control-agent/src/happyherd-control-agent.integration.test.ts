@@ -1,16 +1,19 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
 import { decodeBase64, encodeBase64, libsodiumEncryptForPublicKey } from './encryption';
 import { testCliEnvironment } from './test-support/cliEnvironment';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const packageDir = resolve(__dirname, '..');
 const repoRoot = resolve(packageDir, '..', '..');
-const environmentsDir = join(repoRoot, 'packages', 'dev-environments', 'data', 'envs');
-const currentEnvironmentPath = join(repoRoot, 'packages', 'dev-environments', 'data', 'current.json');
+// The integration runner initializes scratch before collection; manager subprocesses inherit it.
+const environmentsDataDir = join(tmpdir(), 'dev-environments');
+const environmentsDir = join(environmentsDataDir, 'envs');
+const currentEnvironmentPath = join(environmentsDataDir, 'current.json');
 const binPath = resolve(packageDir, 'bin', 'happyherd-control-agent.mjs');
 const happyherdBinPath = resolve(repoRoot, 'packages', 'happyherd-cli', 'bin', 'happyherd.mjs');
 const keepIntegrationEnv = ['1', 'true', 'yes'].includes((process.env.HAPPYHERD_AGENT_KEEP_ENV ?? '').toLowerCase());
@@ -349,6 +352,44 @@ async function stopDaemonSession(httpPort: number, sessionId: string): Promise<b
     const parsed = await response.json() as { success?: boolean };
     return parsed.success === true;
 }
+
+describe('integration environment fixture paths', () => {
+    it('shares isolated environment data and the current pointer with the manager subprocess', () => {
+        const scratch = process.env.TMPDIR;
+        expect(scratch).toBeTruthy();
+        if (!scratch) throw new Error('Integration runner must initialize test scratch');
+        expect(process.env.TEMP).toBe(scratch);
+        expect(process.env.TMP).toBe(scratch);
+        expect(process.env.VITEST).toBe('true');
+
+        // Seed only synthetic metadata: no services, authentication, or provider calls.
+        const dataDir = join(scratch, 'dev-environments');
+        const envsDir = join(dataDir, 'envs');
+        mkdirSync(envsDir, { recursive: true });
+        const fixtureDir = mkdtempSync(join(envsDir, 'control-paths-'));
+        const name = basename(fixtureDir);
+        const pointerPath = join(dataDir, 'current.json');
+        const previousPointer = existsSync(pointerPath) ? readFileSync(pointerPath) : null;
+        const config = { name, serverPort: 32123, expoPort: 32124 };
+
+        try {
+            writeFileSync(join(fixtureDir, 'environment.json'), JSON.stringify(config));
+            writeFileSync(join(fixtureDir, 'env.sh'), '# Synthetic path fixture\n');
+            runPnpm(['env:use', name]);
+            expect(runPnpm(['env:current'])).toContain(join(fixtureDir, 'env.sh'));
+
+            // Exercise the same readers and path used by authenticated integration setup.
+            expect(readCurrentEnvName()).toBe(name);
+            expect(environmentExists(name)).toBe(true);
+            expect(readEnvironmentConfig(name)).toEqual(config);
+            expect(join(environmentsDir, name)).toBe(fixtureDir);
+        } finally {
+            rmSync(fixtureDir, { recursive: true, force: true });
+            if (previousPointer) writeFileSync(pointerPath, previousPointer);
+            else rmSync(pointerPath, { force: true });
+        }
+    });
+});
 
 describe('happyherd-control-agent integration', { timeout: 180_000 }, () => {
     beforeAll(async () => {
