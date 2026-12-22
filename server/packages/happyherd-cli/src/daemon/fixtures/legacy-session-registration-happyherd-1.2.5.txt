@@ -1,0 +1,185 @@
+async function readDaemonState() {
+  try {
+    if (!existsSync(configuration.daemonStateFile)) {
+      return null;
+    }
+    const content = await readFile$1(configuration.daemonStateFile, "utf-8");
+    return JSON.parse(content);
+  } catch (error) {
+    console.error(`[PERSISTENCE] Daemon state file corrupted: ${configuration.daemonStateFile}`, error);
+    return null;
+  }
+}
+function daemonInstanceKey(state) {
+  if (!state) return null;
+  return state.instanceId ?? `${state.pid}:${state.httpPort}:${state.startTime}`;
+}
+function maintainDaemonSessionRegistration(options) {
+  let lastRegisteredDaemonKey = options.initialDaemonKey;
+  let refreshRunning = false;
+  const refresh = async () => {
+    if (refreshRunning) return;
+    refreshRunning = true;
+    try {
+      const currentDaemonKey = daemonInstanceKey(await options.readState());
+      if (!currentDaemonKey || currentDaemonKey === lastRegisteredDaemonKey) return;
+      if (await options.register()) lastRegisteredDaemonKey = currentDaemonKey;
+    } finally {
+      refreshRunning = false;
+    }
+  };
+  const interval = setInterval(() => void refresh(), options.intervalMs ?? 5e3);
+  interval.unref?.();
+  void refresh();
+  return () => clearInterval(interval);
+}
+
+async function daemonPost(path, body, timeoutOverride) {
+  const state = await readDaemonState();
+  if (!state?.httpPort) {
+    const errorMessage = "No daemon running, no state file found";
+    logger.debug(`[CONTROL CLIENT] ${errorMessage}`);
+    return {
+      error: errorMessage
+    };
+  }
+  try {
+    process.kill(state.pid, 0);
+  } catch (error) {
+    const errorMessage = "Daemon is not running, file is stale";
+    logger.debug(`[CONTROL CLIENT] ${errorMessage}`);
+    return {
+      error: errorMessage
+    };
+  }
+  try {
+    const timeout = timeoutOverride ?? (process.env.HAPPYHERD_DAEMON_HTTP_TIMEOUT ? parseInt(process.env.HAPPYHERD_DAEMON_HTTP_TIMEOUT) : 1e4);
+    const response = await fetch(`http://127.0.0.1:${state.httpPort}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body || {}),
+      // Mostly increased for stress test
+      signal: AbortSignal.timeout(timeout)
+    });
+    if (!response.ok) {
+      let detail = "";
+      try {
+        const payload = await response.json();
+        const message = typeof payload.message === "string" ? payload.message : typeof payload.error === "string" ? payload.error : "";
+        detail = message ? `: ${message}` : "";
+      } catch {
+      }
+      const errorMessage = `Request failed: ${path}, HTTP ${response.status}${detail}`;
+      logger.debug(`[CONTROL CLIENT] ${errorMessage}`);
+      return {
+        error: errorMessage
+      };
+    }
+    return await response.json();
+  } catch (error) {
+    const errorMessage = `Request failed: ${path}, ${error instanceof Error ? error.message : "Unknown error"}`;
+    logger.debug(`[CONTROL CLIENT] ${errorMessage}`);
+    return {
+      error: errorMessage
+    };
+  }
+}
+const SESSION_STARTED_RETRY_TIMEOUT_MS = 3e3;
+const SESSION_STARTED_RETRY_INTERVAL_MS = 100;
+const sessionRegistrationWatchers = /* @__PURE__ */ new Map();
+const sessionRegistrationSnapshots = /* @__PURE__ */ new Map();
+function setDaemonSessionRegistrationSnapshot(sessionId, snapshot) {
+  sessionRegistrationSnapshots.set(sessionId, snapshot);
+}
+async function notifyDaemonSessionStarted(sessionId, metadata, encryption, nativeResumeId, nativeResumeFailed) {
+  const payload = { sessionId, metadata, encryption, nativeResumeId, nativeResumeFailed };
+  const deadline = Date.now() + SESSION_STARTED_RETRY_TIMEOUT_MS;
+  let result;
+  const installRegistrationWatcher = async () => {
+    const initialDaemonKey = result?.error ? null : daemonInstanceKey(await readDaemonState());
+    sessionRegistrationWatchers.get(sessionId)?.();
+    sessionRegistrationWatchers.set(sessionId, maintainDaemonSessionRegistration({
+      initialDaemonKey,
+      readState: readDaemonState,
+      register: async () => {
+        const current = sessionRegistrationSnapshots.get(sessionId)?.();
+        const registration = current ? {
+          ...payload,
+          metadata: current.metadata,
+          ...payload.encryption ? { encryption: { ...payload.encryption, metadataVersion: current.metadataVersion } } : {}
+        } : payload;
+        return !(await daemonPost("/session-started", registration))?.error;
+      }
+    }));
+  };
+  while (true) {
+    result = await daemonPost("/session-started", payload);
+    if (!result?.error) {
+      if (!nativeResumeFailed) await installRegistrationWatcher();
+      return result;
+    }
+    if (Date.now() >= deadline) {
+      if (!nativeResumeFailed) await installRegistrationWatcher();
+      return result;
+    }
+    await new Promise((resolve) => setTimeout(resolve, SESSION_STARTED_RETRY_INTERVAL_MS));
+  }
+}
+async function stopDaemonHttp() {
+  await daemonPost("/stop");
+}
+async function identifyRecordedDaemon(pid) {
+  const identity = await readProcessIdentity(pid);
+  if (identity.status === "unavailable") return "unverified";
+  if (identity.status === "absent") return "other";
+  if (!/(?:^|\s)daemon\s+start-sync(?:\s|$)/.test(identity.commandLine)) return "other";
+  let stateWrittenAtMs;
+  try {
+    stateWrittenAtMs = (await stat(configuration.daemonStateFile)).mtimeMs;
+  } catch {
+    return "unverified";
+  }
+  return identity.earliestStartMs > stateWrittenAtMs ? "other" : "daemon";
+}
+async function stopDaemon() {
+  try {
+    const state = await readDaemonState();
+    if (!state) {
+      logger.debug("No daemon state found");
+      return;
+    }
+    logger.debug(`Stopping daemon with PID ${state.pid}`);
+    try {
+      await stopDaemonHttp();
+      await waitForProcessDeath(state.pid, 2e3);
+      logger.debug("Daemon stopped gracefully via HTTP");
+      return;
+    } catch (error) {
+      logger.debug("HTTP stop failed, will force kill", error);
+    }
+    if (await identifyRecordedDaemon(state.pid) !== "daemon") {
+      logger.debug(`PID ${state.pid} is not identified as the daemon; not force killing it`);
+      return;
+    }
+    try {
+      process.kill(state.pid, "SIGKILL");
+      logger.debug("Force killed daemon");
+    } catch (error) {
+      logger.debug("Daemon already dead");
+    }
+  } catch (error) {
+    logger.debug("Error stopping daemon", error);
+  }
+}
+async function waitForProcessDeath(pid, timeout) {
+  const start = Date.now();
+  while (Date.now() - start < timeout) {
+    try {
+      process.kill(pid, 0);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    } catch {
+      return;
+    }
+  }
+  throw new Error("Process did not die within timeout");
+}

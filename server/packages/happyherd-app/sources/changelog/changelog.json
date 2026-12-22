@@ -1,6 +1,11 @@
 {
   "entries": [
     {
+      "title": "December 21 — Keep running sessions through the daemon update",
+      "summary": "",
+      "markdown": "- Sessions that were running before you update to a daemon with control tokens stay connected. After the new daemon starts they register with it again within a few seconds and appear in `happyherd daemon list`; you no longer need to finish them before updating.\n- A message sent to a session whose provider is still running, but that has not registered with the daemon yet, no longer starts a second copy of that provider. The message stays queued and the command reports that the session may still be running."
+    },
+    {
       "title": "December 21 — Workers tell their parent when a turn ends",
       "summary": "",
       "markdown": "- `happyherd session create --local --notify-parent`, run from inside a HappyHerd session, makes that session the new session's parent. After each turn of the new session, the parent gets a short message naming it and the `happyherd session inspect` command to read it, so the worker no longer sends one itself. Both sessions must be on the same machine; sessions created without the option send nothing.\n- `happyherd tracker show --project` now fails with a clear error for a Project the account does not have, instead of reporting it as not chosen."
@@ -1181,5 +1186,5 @@
       "markdown": "- E2E encrypted sessions.\n- Voice assistant.\n- File manager with syntax highlighting.\n- Real-time sync across devices."
     }
   ],
-  "latestTitle": "December 21 — Workers tell their parent when a turn ends"
+  "latestTitle": "December 21 — Keep running sessions through the daemon update"
 }

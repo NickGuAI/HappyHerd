@@ -218,6 +218,39 @@ Verify a new daemon PID/start time and compare the pre/post session IDs, not
 just their counts. Resume at least one retained historical session and prove it
 accepts the next turn when the release touches session or recovery behavior.
 
+### Running sessions across the control-token upgrade
+
+Sessions started by a CLI without daemon control tokens (1.2.5 at `6d688a2b2`
+and earlier) keep running through `daemon stop` and keep running old code. They
+look only for `daemon.state.json` and register without a token:
+
+```text
+old session ──poll daemon.state.json every 5 s──▶ new daemon port
+            ──POST /session-started, no token──▶ admitted only if
+                 within 60 s of daemon start
+                 + session stored before this daemon started
+                 + its stored session key
+                 + a live process of this user started before this daemon
+everything else without the token ──▶ 401
+```
+
+- When it stored sessions during this machine boot, the new daemon writes
+  `daemon.state.json` (no token, dated 1970 so an old CLI never force-kills the
+  daemon) next to `daemon.control.json`. Old sessions re-register within one
+  5-second poll; `daemon list` then shows their IDs again. After 60 seconds the
+  daemon refuses tokenless registration and removes the file; a session that
+  missed it stays untracked until it restarts on the new CLI.
+- Until a session re-registers, a send to it does not start a second provider
+  when its stored record names its live process; the receipt stays `queued` with
+  the error `may still have a running process`. A record that the 1.2.5 daemon
+  last refreshed from the server can name the process a resumed session
+  replaced, so do not send to a session until `daemon list` shows it.
+- Other requests from old sessions (provider-limit notices, Super Session
+  transport recovery) still need the token and fail until each session restarts
+  on the new CLI. Do not run an old CLI binary against the same home.
+- Acceptance: the post-restart `daemon list` contains every pre-restart session
+  ID, and each session still has exactly one provider process.
+
 On macOS, use the command surface that owns the existing installation. For the
 user-owned HappyHerd installation, run the pre-restart read-backs and
 `happyherd daemon stop` as the logged-in owner of the existing HappyHerd home. Run

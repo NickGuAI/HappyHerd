@@ -6,7 +6,7 @@
 
 import { FileHandle } from 'node:fs/promises'
 import { readFile, writeFile, mkdir, open, unlink, rename, stat } from 'node:fs/promises'
-import { existsSync, writeFileSync, readFileSync, unlinkSync, renameSync, linkSync, statSync } from 'node:fs'
+import { existsSync, writeFileSync, readFileSync, unlinkSync, renameSync, linkSync, statSync, utimesSync } from 'node:fs'
 import { constants } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import os from 'node:os'
@@ -331,11 +331,37 @@ export async function readDaemonState(): Promise<DaemonLocallyPersistedState | n
  * Write daemon state to local file (synchronously for atomic operation)
  */
 export function writeDaemonState(state: DaemonLocallyPersistedState & { controlToken: string }): void {
+  writeStateFile(configuration.daemonStateFile, state);
+}
+
+/**
+ * Point sessions started by a CLI without control tokens at this daemon. They
+ * read only the legacy file, so it records where to register and never a token.
+ */
+export function writeLegacyDaemonState(state: DaemonLocallyPersistedState): void {
+  const { pid, httpPort, startTime, startedWithCliVersion, instanceId, daemonLogPath } = state;
+  // Dated before every process start: an older CLI that cannot stop this daemon
+  // then identifies the recorded PID as another program and never force-kills it.
+  writeStateFile(configuration.legacyDaemonStateFile, { pid, httpPort, startTime, startedWithCliVersion, instanceId, daemonLogPath }, new Date(0));
+}
+
+/** Remove the legacy file while it still records this daemon run. */
+export function clearLegacyDaemonState(owner: DaemonInstance): void {
+  try {
+    const state = JSON.parse(readFileSync(configuration.legacyDaemonStateFile, 'utf-8')) as Partial<DaemonLocallyPersistedState>;
+    if (state.pid === owner.pid && state.instanceId === owner.instanceId) unlinkSync(configuration.legacyDaemonStateFile);
+  } catch {
+    // Missing or unreadable: nothing of this daemon's to remove.
+  }
+}
+
+function writeStateFile(path: string, state: DaemonLocallyPersistedState, modifiedAt?: Date): void {
   // Publish complete snapshots: readers must not mistake a partial heartbeat for missing auth.
-  const tmpFile = `${configuration.daemonStateFile}.${randomUUID()}.tmp`;
+  const tmpFile = `${path}.${randomUUID()}.tmp`;
   try {
     writeFileSync(tmpFile, JSON.stringify(state, null, 2), { mode: 0o600, flag: 'wx' });
-    renameSync(tmpFile, configuration.daemonStateFile);
+    if (modifiedAt) utimesSync(tmpFile, modifiedAt, modifiedAt);
+    renameSync(tmpFile, path);
   } finally {
     if (existsSync(tmpFile)) unlinkSync(tmpFile);
   }
@@ -368,7 +394,8 @@ function daemonLockRecords(pid: number): boolean {
  */
 export async function clearDaemonState(owner?: DaemonInstance): Promise<void> {
   if (owner && !daemonStateRecords(owner)) return;
-  for (const path of [configuration.daemonStateFile, configuration.legacyDaemonStateFile]) {
+  // Remove legacy first: a new CLI must never see only the tokenless file of a live daemon.
+  for (const path of [configuration.legacyDaemonStateFile, configuration.daemonStateFile]) {
     if (existsSync(path)) await unlink(path);
   }
   // Also clean up lock file if it exists (for stale cleanup)
