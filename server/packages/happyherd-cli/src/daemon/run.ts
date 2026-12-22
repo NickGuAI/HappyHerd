@@ -28,12 +28,13 @@ import { configuration } from '@/configuration';
 import { startCaffeinate, stopCaffeinate } from '@/utils/caffeinate';
 import { getEnvironmentInfo } from '@/ui/doctor';
 import { spawnHappyHerdCLI } from '@/utils/spawnHappyHerdCLI';
-import { writeDaemonState, DaemonLocallyPersistedState, readDaemonState, acquireDaemonLock, releaseDaemonLock, readPersistedSessions, persistSession, persistSessionRegistration } from '@/persistence';
+import { writeDaemonState, writeLegacyDaemonState, clearLegacyDaemonState, DaemonLocallyPersistedState, readDaemonState, acquireDaemonLock, releaseDaemonLock, readPersistedSessions, persistSession, persistSessionRegistration } from '@/persistence';
 import type { PersistedSession } from '@/persistence';
 
 import { cleanupDaemonState, isDaemonRunningCurrentlyInstalledHappyHerdVersion, listDaemonSessions, stopDaemon } from './controlClient';
 import { startDaemonControlServer } from './controlServer';
 import { DevicePairingService } from './devicePairing';
+import { createLegacySessionRegistrationAdmission } from './legacySessionRegistration';
 import type { LocalSessionCreationRequest, LocalSessionCreationReceipt } from './controlServer';
 import type { LocalSessionSendRequest, LocalSessionSendReceipt, LocalSessionInspectRequest, LocalSessionInspectReceipt } from './localSessionClient';
 import { statSync } from 'fs';
@@ -222,6 +223,9 @@ function credentialProviderForAgent(agent: SpawnSessionOptions['agent']): Creden
   return null;
 }
 
+// Sessions from a CLI without control tokens poll for a new daemon every 5 s.
+const LEGACY_SESSION_REGISTRATION_WINDOW_MS = 60_000;
+
 // Prepare initial metadata
 // Suffix host with `-dev` for the HAPPYHERD_VARIANT=dev variant so the dev daemon
 // is visually distinct from the stable one in the machine list (they otherwise
@@ -408,6 +412,15 @@ export async function startDaemon(): Promise<void> {
     let automations: HappyHerdAutomationService | null = null;
     let automationReconcileRunning = false;
     const bootTimeMs = machineBootTimeMs(os.uptime(), Date.now());
+    // Sessions started by a CLI without control tokens re-register without one,
+    // within seconds of finding daemon.state.json. Open that only briefly.
+    let legacyRegistrationOpenUntilMs = 0;
+    let legacyRegistrationWindow: ReturnType<typeof setTimeout> | undefined;
+    const admitLegacySessionRegistration = createLegacySessionRegistrationAdmission({
+      storedSessions: persisted, bootTimeMs,
+      daemonStartedAtMs: Date.now() - process.uptime() * 1000,
+      isOpen: () => Date.now() < legacyRegistrationOpenUntilMs,
+    });
     const stoppingPids = new Set<number>();
     const registeringPids = new Set<number>();
     type ResumeMilestone = {
@@ -2134,6 +2147,7 @@ export async function startDaemon(): Promise<void> {
       sendLocalMessage: (request) => sendLocalMessage(request),
       inspectLocalSession: (request) => inspectLocalSession(request),
       assertCredentialAccountMutationAllowed: (request) => assertCredentialAccountMutationAllowed(request),
+      admitLegacySessionRegistration,
     });
 
     // Write initial daemon state (no lock needed for state file)
@@ -2148,6 +2162,16 @@ export async function startDaemon(): Promise<void> {
       daemonLogPath: logger.logFilePath
     };
     writeDaemonState(fileState);
+    // Write after the authenticated file, so a new CLI never reads only this one.
+    if (admitLegacySessionRegistration) {
+      writeLegacyDaemonState(fileState);
+      legacyRegistrationOpenUntilMs = Date.now() + LEGACY_SESSION_REGISTRATION_WINDOW_MS;
+      // An older CLI binary can misjudge or force-stop a daemon it finds there.
+      legacyRegistrationWindow = setTimeout(() => {
+        clearLegacyDaemonState({ pid: process.pid, instanceId: daemonInstanceId });
+      }, LEGACY_SESSION_REGISTRATION_WINDOW_MS);
+      legacyRegistrationWindow.unref?.();
+    }
     logger.debug('[DAEMON RUN] Daemon state written');
 
     // Capture the bundled CLI's mtime at startup so the heartbeat can detect
@@ -2473,14 +2497,20 @@ export async function startDaemon(): Promise<void> {
     };
 
     const persistAuthoritativeSession = (session: Session): void => {
+      // Keep process ownership from this machine's registration. A resumed host
+      // never rewrites the server's hostPid, so the server may name an exited
+      // process while the live one keeps running.
+      const local = persisted[session.id];
       const saved: PersistedSession = {
         encryptionKey: encodeBase64(session.encryptionKey),
         encryptionVariant: session.encryptionVariant,
         seq: session.seq,
         metadataVersion: session.metadataVersion,
         agentStateVersion: session.agentStateVersion,
-        metadata: session.metadata,
-        savedAt: Date.now(),
+        metadata: local?.metadata.hostPid === undefined
+          ? session.metadata
+          : { ...session.metadata, hostPid: local.metadata.hostPid },
+        savedAt: local?.savedAt ?? 0,
       };
       if (!persistSession(session.id, saved)) {
         throw new Error(`Failed to persist authoritative side-chat state for ${session.id}`);
@@ -2932,6 +2962,7 @@ export async function startDaemon(): Promise<void> {
         clearInterval(restartOnStaleVersionAndHeartbeat);
         logger.debug('[DAEMON RUN] Health check interval cleared');
       }
+      clearTimeout(legacyRegistrationWindow);
 
       // Update daemon state before shutting down
       await apiMachine.updateDaemonState((state: DaemonState | null) => ({

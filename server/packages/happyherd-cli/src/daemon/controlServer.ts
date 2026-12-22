@@ -5,6 +5,7 @@
 
 import { DevicePairingCreateResponseSchema, DevicePairingCancelResponseSchema } from '@happyherd/wire';
 import type { DevicePairingService } from './devicePairing';
+import type { LegacySessionRegistrationAdmission } from './legacySessionRegistration';
 import fastify from 'fastify';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
@@ -80,6 +81,7 @@ export function createDaemonControlServer({
   inspectLocalSession,
   assertCredentialAccountMutationAllowed,
   devicePairing,
+  admitLegacySessionRegistration,
 }: {
   sessionTransport?: SessionTransportRecovery;
   devicePairing?: () => DevicePairingService | undefined;
@@ -96,11 +98,21 @@ export function createDaemonControlServer({
   sendLocalMessage?: (request: LocalSessionSendRequest) => Promise<LocalSessionSendReceipt>;
   inspectLocalSession?: (request: LocalSessionInspectRequest) => Promise<LocalSessionInspectReceipt>;
   assertCredentialAccountMutationAllowed?: (request: CredentialAccountMutationCheck) => Promise<void>;
+  /** Admits a tokenless registration from a session started by an older CLI. */
+  admitLegacySessionRegistration?: LegacySessionRegistrationAdmission;
 }) {
   const controlToken = randomBytes(32).toString('hex');
   const expected = Buffer.from(`Bearer ${controlToken}`);
   const app = fastify({ logger: false });
+  const legacyRegistrations = new WeakSet<object>();
   app.addHook('onRequest', async (request, reply) => {
+    // Only a registration without any Authorization header may continue
+    // tokenless; its handler admits it or rejects it before any effect.
+    if (admitLegacySessionRegistration && request.headers.authorization === undefined
+      && request.method === 'POST' && request.routeOptions.url === '/session-started') {
+      legacyRegistrations.add(request);
+      return;
+    }
     const provided = Buffer.from(request.headers.authorization ?? '');
     if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
       return reply.code(401).send({ error: 'Unauthorized' });
@@ -191,10 +203,14 @@ export function createDaemonControlServer({
         response: {
           200: z.object({
             status: z.literal('ok')
-          })
+          }),
+          401: z.object({ error: z.string() }),
         }
       }
-    }, async (request) => {
+    }, async (request, reply) => {
+      if (legacyRegistrations.has(request) && !await admitLegacySessionRegistration!(request.body)) {
+        return reply.code(401).send({ error: 'Unauthorized' });
+      }
       const { sessionId, metadata, encryption, nativeResumeId, nativeResumeFailed } = request.body;
 
       logger.debug(`[CONTROL SERVER] Session started: ${sessionId}`);

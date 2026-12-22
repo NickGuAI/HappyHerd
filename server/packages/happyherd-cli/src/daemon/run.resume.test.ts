@@ -115,6 +115,7 @@ vi.mock('@/persistence', async (importOriginal) => {
     readPersistedSessions: mocks.readPersistedSessions,
     releaseDaemonLock: vi.fn(async () => undefined),
     writeDaemonState: vi.fn(),
+    writeLegacyDaemonState: vi.fn(),
   };
 });
 
@@ -1885,6 +1886,71 @@ describe('daemon session continuity', () => {
     expect(launch.env.HAPPYHERD_RECONNECT_QUEUE_MESSAGE_ID).toBe(kind === 'fresh' ? 'task-one' : undefined);
     control.onHappyHerdSessionWebhook(sessionId, { ...metadata, hostPid: 4321, spawnSettings: codexAdvertisedDefaultSettings }, encryption);
     await expect(send).resolves.toMatchObject({ success: true, status: 'queued', sessionId, messageId: 'task-one', seq: 9 });
+  });
+
+  it('keeps a live unregistered provider when the server still names the process it replaced', async () => {
+    // Issue 534: a session resumed by the daemon keeps the first host's hostPid
+    // on the server. Refreshing from the server must not hide the live host.
+    const exitedPid = spawnSync(process.execPath, ['-e', '']).pid;
+    const sessionId = 'live-before-daemon-restart';
+    const metadata: Metadata = {
+      path: process.cwd(), host: 'test-host', machineId: 'machine-1',
+      homeDir: '/home/test', happyHomeDir: '/home/test/.happyherd', happyLibDir: '/app', happyToolsDir: '/app/tools',
+      flavor: 'codex', codexThreadId: 'thread-live',
+    };
+    const records: Record<string, PersistedSession> = { [sessionId]: {
+      encryptionKey: Buffer.alloc(32, 5).toString('base64'), encryptionVariant: 'dataKey',
+      seq: 8, metadataVersion: 2, agentStateVersion: 3,
+      // This boot's registration recorded the live host before the daemon restarted.
+      metadata: { ...metadata, hostPid: process.pid }, savedAt: Date.now(),
+    } };
+    mocks.readPersistedSessions.mockImplementation(() => ({ ...records }));
+    mocks.persistSession.mockImplementation((id: string, session: PersistedSession) => { records[id] = session; return true; });
+    mocks.inspectSessionAuthoritative.mockImplementation(async (session: any) => ({
+      session: { ...session, metadata: { ...session.metadata, hostPid: exitedPid } }, active: true,
+    }));
+    mocks.spawnHappyHerdCLI.mockReturnValue({ pid: 4321, kill: vi.fn(), on: vi.fn() });
+    daemonRun = startDaemon();
+    await vi.waitFor(() => expect(mocks.rpcHandlers).toBeDefined());
+    const control = mocks.controlHandlers as CapturedControlHandlers;
+
+    await expect(control.sendLocalMessage({ sessionId, messageId: 'task-one', text: 'Task' })).resolves.toMatchObject({
+      success: false, status: 'queued', sessionId, messageId: 'task-one', seq: 9,
+      error: expect.stringContaining('may still have a running process'),
+    });
+    await expect((mocks.rpcHandlers as CapturedRpcHandlers).resumeSession(sessionId)).resolves.toMatchObject({
+      type: 'error', errorMessage: expect.stringContaining('may still have a running process'),
+    });
+    expect(mocks.postSessionTask).toHaveBeenCalledOnce();
+    expect(mocks.spawnHappyHerdCLI).not.toHaveBeenCalled();
+    expect(records[sessionId].metadata.hostPid).toBe(process.pid);
+  });
+
+  it.each([
+    { stored: 'none', savedAt: undefined },
+    { stored: 'an earlier boot', savedAt: 1 },
+    { stored: 'this boot', savedAt: Date.now() },
+  ])('lets sessions from a CLI without control tokens find this daemon only when $stored may still run', async ({ savedAt }) => {
+    const persistence = await import('@/persistence');
+    mocks.readPersistedSessions.mockReturnValue(savedAt === undefined ? {} : { 'legacy-session': {
+      encryptionKey: Buffer.alloc(32, 5).toString('base64'), encryptionVariant: 'dataKey',
+      seq: 1, metadataVersion: 1, agentStateVersion: 1, savedAt,
+      metadata: { path: '/srv', host: 'test-host', machineId: 'machine-1', hostPid: process.pid,
+        homeDir: '/home/test', happyHomeDir: '/home/test/.happyherd', happyLibDir: '/app', happyToolsDir: '/app/tools' },
+    } });
+    daemonRun = startDaemon();
+    await vi.waitFor(() => expect(mocks.rpcHandlers).toBeDefined());
+    const admit = (mocks.controlHandlers as { admitLegacySessionRegistration?: unknown }).admitLegacySessionRegistration;
+    const writeLegacy = vi.mocked(persistence.writeLegacyDaemonState);
+    if (savedAt !== undefined && savedAt > 1) {
+      expect(admit).toBeTypeOf('function');
+      expect(writeLegacy).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pid: process.pid, httpPort: 39001 }));
+      expect(vi.mocked(persistence.writeDaemonState).mock.invocationCallOrder[0])
+        .toBeLessThan(writeLegacy.mock.invocationCallOrder[0]);
+    } else {
+      expect(admit).toBeUndefined();
+      expect(writeLegacy).not.toHaveBeenCalled();
+    }
   });
 
   it('leaves an archived parent archived for a turn-end notice, while an ordinary send still reaches it', async () => {
