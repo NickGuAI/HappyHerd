@@ -191,16 +191,23 @@ describe('CodexCooldownRefresher', () => {
     expect(read).toHaveBeenCalledTimes(expected + 2);
   });
 
-  it('slows down when sessions keep hitting a limit that Codex reports as usable', async () => {
-    await addCodexAccount(paths, 'one', START + 5 * HOUR);
+  it('does not clear a repeated limit again until Codex confirms one', async () => {
+    const relimit = () => markCredentialAccountLimited('codex', 'one', START + 90 * HOUR, { paths, now: Date.now() });
+    await addCodexAccount(paths, 'one', START + 90 * HOUR);
     await checkAfter(COOLDOWN_READ_INTERVAL_MS);
     expect((await account())?.limitedUntil).toBeNull();
 
-    await markCredentialAccountLimited('codex', 'one', START + 5 * HOUR, { paths, now: Date.now() });
+    // Codex calls ordinary usage allowed, but sessions still hit a model's own limit.
+    await relimit();
+    for (let pass = 0; pass < 20; pass++) await checkAfter(COOLDOWN_READ_MAX_INTERVAL_MS);
+    expect((await account())?.limitedUntil).toBe(START + 90 * HOUR);
+    expect(onChanged).toHaveBeenCalledOnce();
+
+    read.mockResolvedValueOnce({ type: 'limited', limitedUntil: null });
+    await checkAfter(COOLDOWN_READ_MAX_INTERVAL_MS);
     await checkAfter(COOLDOWN_READ_INTERVAL_MS);
-    expect(read).toHaveBeenCalledTimes(1);
-    await checkAfter(COOLDOWN_READ_INTERVAL_MS);
-    expect(read).toHaveBeenCalledTimes(2);
+    expect((await account())?.limitedUntil).toBeNull();
+    expect(onChanged).toHaveBeenCalledTimes(2);
   });
 
   it('reads an unsupported API-key account once per sign-in', async () => {
@@ -214,7 +221,7 @@ describe('CodexCooldownRefresher', () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
-  it('checks old cooldowns on start, repeats, and stops without waiting for a hung read', async () => {
+  it('checks old cooldowns on start, repeats, and stops during a read', async () => {
     vi.useRealTimers();
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: START });
     const settle = async (done: () => boolean) => {
@@ -228,7 +235,10 @@ describe('CodexCooldownRefresher', () => {
 
     await addCodexAccount(paths, 'two', START + 5 * HOUR, undefined, START - HOUR);
     let signal: AbortSignal | undefined;
-    read.mockImplementation((_environment, readSignal) => { signal = readSignal; return new Promise(() => {}); });
+    read.mockImplementation((_environment, readSignal) => new Promise((_resolve, reject) => {
+      signal = readSignal;
+      readSignal.addEventListener('abort', () => reject(readSignal.reason));
+    }));
     await settle(() => vi.getTimerCount() === 1);
     await vi.advanceTimersByTimeAsync(COOLDOWN_CHECK_INTERVAL_MS);
     await settle(() => signal !== undefined);
@@ -249,6 +259,7 @@ describe.skipIf(process.platform === 'win32')('readManagedCodexCooldown', () => 
   let codexHome: string;
   let tokenServer: Server;
   let refreshes: string[];
+  let releaseToken: Promise<void>;
   const fresh = jwt('fresh', 4_000_000_000);
 
   beforeEach(async () => {
@@ -268,21 +279,26 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   log({ method: message.method, params: message.params });
   if (message.method === 'initialize') send({ id: message.id, result: {} });
   if (message.method === 'account/login/start') { token = message.params.accessToken; send({ id: message.id, result: {} }); }
-  if (message.method === 'account/rateLimits/read' && process.env.FAKE_CODEX_MODE !== 'hang') {
+  if (message.method === 'account/rateLimits/read' && process.env.FAKE_CODEX_MODE === 'callback') {
+    send({ id: 900, method: 'account/chatgptAuthTokens/refresh', params: { reason: 'unauthorized' } });
+  } else if (message.method === 'account/rateLimits/read' && process.env.FAKE_CODEX_MODE !== 'hang') {
     send(token === process.env.FAKE_CODEX_TOKEN
       ? { id: message.id, result: { ordinaryUsageAllowed: true, rateLimits: { primary: { usedPercent: 0 } } } }
-      : { id: message.id, error: { code: -32603, message: '401 Unauthorized' } });
+      : { id: message.id, error: { code: -32603, message: 'failed to fetch codex rate limits: GET https://backend.example/usage failed: ' + process.env.FAKE_CODEX_STATUS + '; content-type=text/plain; body=401 Unauthorized' } });
   }
 });
 `, { mode: 0o755 });
     refreshes = [];
+    releaseToken = Promise.resolve();
     tokenServer = createServer((request, response) => {
       let body = '';
       request.on('data', (chunk) => { body += chunk; });
       request.on('end', () => {
         refreshes.push(new URLSearchParams(body).get('refresh_token')!);
-        response.setHeader('content-type', 'application/json');
-        response.end(JSON.stringify({ access_token: fresh, refresh_token: 'refresh-next' }));
+        void releaseToken.then(() => {
+          response.setHeader('content-type', 'application/json');
+          response.end(JSON.stringify({ access_token: fresh, refresh_token: 'refresh-next' }));
+        });
       });
     });
     await new Promise<void>((resolve) => tokenServer.listen(0, '127.0.0.1', resolve));
@@ -297,20 +313,22 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
     await rm(paths.stateFile, { force: true });
   });
 
-  async function environmentFor(auth: unknown, mode = 'answer'): Promise<NodeJS.ProcessEnv> {
+  async function environmentFor(auth: unknown, mode = 'answer', status = '401 Unauthorized'): Promise<NodeJS.ProcessEnv> {
     const account = await addCodexAccount(paths, 'reader', START, auth);
     return {
       PATH: process.env.PATH, CODEX_HOME: codexHome, FAKE_CODEX_LOG: join(root, 'log'), FAKE_CODEX_TOKEN: fresh,
-      FAKE_CODEX_MODE: mode, ...credentialAccountEnvironment(account),
+      FAKE_CODEX_MODE: mode, FAKE_CODEX_STATUS: status, ...credentialAccountEnvironment(account),
     };
   }
   const log = async () => (await readFile(join(root, 'log'), 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+  const tokens = (access_token: string) => ({ tokens: { access_token, refresh_token: 'refresh-old', account_id: 'chatgpt-fixture' } });
+  const storedTokens = async () => (
+    JSON.parse(await readFile(join(paths.accountsDir, 'codex', 'reader', 'auth.json'), 'utf8')).tokens
+  );
   const gone = (pid: number) => { try { process.kill(pid, 0); return false; } catch { return true; } };
 
   it('renews an expired token, reads limits only, and leaves CODEX_HOME untouched', async () => {
-    const environment = await environmentFor({
-      tokens: { access_token: jwt('expired', 1_000), refresh_token: 'refresh-old', account_id: 'chatgpt-fixture' },
-    });
+    const environment = await environmentFor(tokens(jwt('expired', 1_000)));
     await expect(readManagedCodexCooldown(environment, new AbortController().signal)).resolves.toEqual({ type: 'usable' });
 
     const [launch, ...calls] = await log();
@@ -318,10 +336,44 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
     expect(calls.map((call) => call.method)).toEqual(['initialize', 'initialized', 'account/login/start', 'account/rateLimits/read']);
     expect(calls.at(-1).params).toEqual({ excludeResetCreditDetails: true });
     expect(refreshes).toEqual(['refresh-old']);
-    const stored = JSON.parse(await readFile(join(paths.accountsDir, 'codex', 'reader', 'auth.json'), 'utf8'));
-    expect(stored.tokens).toMatchObject({ access_token: fresh, refresh_token: 'refresh-next' });
+    expect(await storedTokens()).toMatchObject({ access_token: fresh, refresh_token: 'refresh-next' });
     expect(await readdir(codexHome)).toEqual([]);
     await vi.waitFor(() => expect(gone(launch.pid)).toBe(true), { timeout: 5_000 });
+  });
+
+  it('renews a rejected token once and reads again, but not after another failure', async () => {
+    const rejected = tokens(jwt('rejected', 4_000_000_000));
+    await expect(readManagedCodexCooldown(await environmentFor(rejected), new AbortController().signal))
+      .resolves.toEqual({ type: 'usable' });
+    expect(refreshes).toEqual(['refresh-old']);
+    expect((await storedTokens()).access_token).toBe(fresh);
+
+    // The status decides, not text in the quoted body.
+    await expect(readManagedCodexCooldown(await environmentFor(rejected, 'answer', '503 Service Unavailable'), new AbortController().signal))
+      .rejects.toThrow('503');
+    expect(refreshes).toEqual(['refresh-old']);
+  });
+
+  it.each([
+    ['an expired token', 'answer', 1_000],
+    ['a token Codex asked to renew', 'callback', 4_000_000_000],
+  ])('saves the renewal of %s before it finishes stopping', async (_label, mode, expiry) => {
+    let release!: () => void;
+    releaseToken = new Promise((resolve) => { release = resolve; });
+    const environment = await environmentFor(tokens(jwt('old', expiry)), mode);
+    await markCredentialAccountLimited('codex', 'reader', Date.now() + HOUR, { now: 1 });
+    const refresher = new CodexCooldownRefresher({ environment, onChanged: () => {} });
+    refresher.start();
+    await vi.waitFor(() => expect(refreshes).toEqual(['refresh-old']), { timeout: 5_000 });
+
+    let stopped = false;
+    const stopping = refresher.dispose().then(() => { stopped = true; });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(stopped).toBe(false);
+    release();
+    await stopping;
+    expect(await storedTokens()).toMatchObject({ access_token: fresh, refresh_token: 'refresh-next' });
+    await expect(readFile(`${paths.stateFile}.lock`)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
   it('starts no Codex process for an API key', async () => {
@@ -331,9 +383,7 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', (l
   });
 
   it('ends the Codex process when stopped during a read', async () => {
-    const environment = await environmentFor({
-      tokens: { access_token: fresh, refresh_token: 'refresh-old', account_id: 'chatgpt-fixture' },
-    }, 'hang');
+    const environment = await environmentFor(tokens(fresh), 'hang');
     const controller = new AbortController();
     const reading = readManagedCodexCooldown(environment, controller.signal);
     const outcome = expect(reading).rejects.toThrow();

@@ -94,6 +94,12 @@ function isNoActiveTurnToSteerError(error: unknown): error is CodexAppServerRpcE
         && error.rpcMessage.trim().toLowerCase() === 'no active turn to steer';
 }
 
+/** Codex reports the backend's status ahead of the response body it quotes. */
+export function isCodexUnauthorizedError(error: unknown): boolean {
+    return error instanceof CodexAppServerRpcError
+        && /^[^;]* failed: 401 Unauthorized(;|$)/.test(error.rpcMessage);
+}
+
 export type CodexSteerTurnResult = 'steered' | 'turn-not-active';
 
 export type NativeUserInputRequest = {

@@ -83,14 +83,19 @@ every minute: read the saved pool (no process, no network)
   their cooldowns are never cleared early.
 - The write compares account ID, credential version, `limitedUntil`, and `updatedAt`
   with what was read. A relogin, a new limit, or a removal in between wins.
-- One account is read at a time: 5 minutes apart, doubling to 1 hour after failures.
-  Clearing also doubles the wait until a read confirms a limit again, so an account
-  that Codex calls usable but that still fails turns cannot loop quickly.
+- One account is read at a time: 5 minutes apart, doubling to 1 hour after reads that
+  settle nothing.
+- `ordinaryUsageAllowed` does not cover every limit that marks an account, such as one
+  model's own. After a clear, Codex must confirm a limit before the account is cleared
+  again; otherwise a repeated limit keeps its saved time instead of waking sessions in
+  a loop until it resets.
 - API-key accounts have no such limits and start no process. Claude setup tokens
   lack the scope for an equivalent read; Grok has none.
-- Codex requests a token refresh after a 401 but does not repeat the failed read.
-  Renew an expired token before connecting; a token rejected earlier is refreshed by
-  the native callback and used by the next read.
+- Codex does not repeat a read that failed with a 401, and its own refresh request
+  comes from a parallel call that can lose the race with the disconnect. Renew an
+  expired token before connecting, and on a 401 renew once and read again.
+- Refresh tokens are single-use. Stopping waits for the running read and then for the
+  pool queue, so a renewal started here or by the native callback is saved before exit.
 - Provider error text can quote a response body with account details. Log the error
   kind and the account ID only.
 
