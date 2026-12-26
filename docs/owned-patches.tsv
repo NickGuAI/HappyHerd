@@ -978,3 +978,4 @@ CI_PINNED_COMMIT_IDENTITIES	code-ready	chore(ci): refresh pinned commit identiti
 CI_FIXED_PATCH_BASELINE	code-ready	chore(ci): refresh fixed patch baseline	scripts/test-owned-merge-provenance.sh
 ISSUE_541_CODEX_COOLDOWN_REFRESH	code-ready	fix(daemon): refresh Codex account cooldowns from live rate limits	server/packages/happyherd-cli/src/credentialPool/codexCooldownRefresh.ts
 ISSUE_541_CODEX_COOLDOWN_REVIEW	code-ready	fix(daemon): keep Codex token renewals and stop repeated cooldown clears	server/packages/happyherd-cli/src/credentialPool/codexCooldownRefresh.ts
+ISSUE_541_CHANGELOG_GOLDENS	code-ready	test(changelog): refresh Codex cooldown release note baselines	docs/acceptance/issue-287/golden/production-changelog-latest-entries-light-390.png
