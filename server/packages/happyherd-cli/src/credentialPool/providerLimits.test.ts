@@ -5,6 +5,7 @@ import {
   classifyClaudeApiHardLimit,
   classifyClaudeHardLimit,
   classifyCodexHardLimit,
+  classifyCodexRateLimits,
   classifyDshHardLimit,
   classifyGrokHardLimit,
 } from './providerLimits';
@@ -92,6 +93,27 @@ describe('provider hard-limit classifiers', () => {
     }, now)).toEqual({ provider: 'codex', limitedUntil: now + 4000 });
     expect(classifyCodexHardLimit({ type: 'task_complete', status: 'completed' }, now)).toBeNull();
     expect(classifyCodexHardLimit({ type: 'agent_message', message: 'The phrase usage limit exceeded is user content.' }, now)).toBeNull();
+  });
+
+  it('reads Codex recovery only from its own permission flag', () => {
+    const windows = (primary: unknown, secondary: unknown = null) => ({ rateLimits: { primary, secondary } });
+    const at = (offsetMs: number) => (now + offsetMs) / 1000;
+    expect(classifyCodexRateLimits({ ordinaryUsageAllowed: true, ...windows({ usedPercent: 100, resetsAt: at(9000) }) }, now))
+      .toEqual({ type: 'usable' });
+    // Null, a missing flag from an older Codex, and a malformed reply decide nothing.
+    for (const response of [{ ordinaryUsageAllowed: null, ...windows({ usedPercent: 0 }) }, windows({ usedPercent: 0 }), null]) {
+      expect(classifyCodexRateLimits(response, now)).toEqual({ type: 'unknown' });
+    }
+    // Every exhausted window has to reset; an open window does not count.
+    expect(classifyCodexRateLimits({
+      ordinaryUsageAllowed: false, ...windows({ usedPercent: 100, resetsAt: at(1000) }, { usedPercent: 100, resetsAt: at(5000) }),
+    }, now)).toEqual({ type: 'limited', limitedUntil: now + 5000 });
+    expect(classifyCodexRateLimits({
+      ordinaryUsageAllowed: false, ...windows({ usedPercent: 100, resetsAt: at(1000) }, { usedPercent: 40, resetsAt: at(5000) }),
+    }, now)).toEqual({ type: 'limited', limitedUntil: now + 1000 });
+    for (const window of [{ usedPercent: 100, resetsAt: null }, { usedPercent: 100, resetsAt: at(-1000) }, { usedPercent: 40, resetsAt: at(5000) }]) {
+      expect(classifyCodexRateLimits({ ordinaryUsageAllowed: false, ...windows(window) }, now)).toEqual({ type: 'limited', limitedUntil: null });
+    }
   });
 
   it('classifies Grok ACP rate_limit failures with a bounded fallback cooldown', () => {

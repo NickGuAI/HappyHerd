@@ -613,6 +613,20 @@ describe('CodexAppServerClient sandbox integration', () => {
         await client.disconnect();
     });
 
+    it('survives a write that races the process exit', async () => {
+        const proc = createMockProcess();
+        mockSpawn.mockImplementation(() => proc);
+        const { CodexAppServerClient } = await import('./codexAppServerClient');
+        const client = new CodexAppServerClient();
+        await client.connect();
+        const read = client.readAccountRateLimits();
+        // Without a listener, Node rethrows this and the host process stops.
+        expect(() => proc.stdin.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }))).not.toThrow();
+        proc.emit('exit', 1, null);
+        proc.emit('close', 1);
+        await expect(read).rejects.toThrow('Codex process exited');
+    });
+
     it('handles native ChatGPT refresh callbacks without exposing token contents', async () => {
         const requests: MockRpcMessage[] = [];
         const writes: MockRpcMessage[] = [];

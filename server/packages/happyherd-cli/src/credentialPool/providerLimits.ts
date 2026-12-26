@@ -145,6 +145,34 @@ export function classifyCodexHardLimit(
   return { provider: 'codex', limitedUntil: resetFrom(event, now) };
 }
 
+export type CodexCooldownReading =
+  | { type: 'usable' }
+  /** `limitedUntil` is null when Codex reports no usable reset time. */
+  | { type: 'limited'; limitedUntil: number | null }
+  | { type: 'unknown' };
+
+/**
+ * Read an `account/rateLimits/read` response. Only `ordinaryUsageAllowed`
+ * decides: Codex documents that recovery must not be inferred from percentages
+ * or reset times when it is null, and versions before 0.154 do not send it.
+ */
+export function classifyCodexRateLimits(
+  response: unknown,
+  now: number = Date.now(),
+): CodexCooldownReading {
+  const object = record(response);
+  if (object?.ordinaryUsageAllowed === true) return { type: 'usable' };
+  if (object?.ordinaryUsageAllowed !== false) return { type: 'unknown' };
+  const limits = record(object.rateLimits);
+  const resets = [limits?.primary, limits?.secondary]
+    .map(record)
+    .filter((window) => Number(window?.usedPercent) >= 100)
+    .map((window) => epochMilliseconds(window?.resetsAt))
+    .filter((reset): reset is number => reset !== null && reset > now);
+  // Every exhausted window has to reset before the account works again.
+  return { type: 'limited', limitedUntil: resets.length > 0 ? Math.max(...resets) : null };
+}
+
 export function classifyGrokHardLimit(
   error: unknown,
   now: number = Date.now(),

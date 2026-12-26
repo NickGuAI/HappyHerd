@@ -227,9 +227,11 @@ typed rejected quota window or provider-marked Claude API-error fallback
              → app normalization → persisted-ID dedupe → localized MessageView row
 ```
 
-Rotation is reactive and lazy: there is no background quota polling or UI
-toggle, and cross-account failover requires at least two named accounts for the
-same provider. Quota snapshots are owned by `providerAccount`; partial windows
+Rotation is reactive and lazy, with no UI toggle. The only background limit read
+is the daemon's zero-quota refresh of already cooled-down Codex accounts, which
+updates `limitedUntil` and wakes `ProviderAccountWaits`. Cross-account failover
+requires at least two named accounts for the same provider.
+Quota snapshots are owned by `providerAccount`; partial windows
 merge only within that account. A switch receipt carries provider, old account,
 the resumed webhook's selected account, and a stable incident ID. The daemon
 returns `scheduled` only when it accepts the exact notice; stale identity/version

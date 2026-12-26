@@ -330,7 +330,7 @@ HappyHerd supports multiple named local accounts for Claude, Codex, and
 GrokBuild. You can configure multiple accounts per provider to manage workflows
 when encountering rate limits or quota restrictions. If no named account pool
 is configured, HappyHerd retains standard single-account behavior. Account
-selection is reactive and lazy, with no background quota polling.
+selection is reactive and lazy.
 Credential-pool rotation occurs automatically, so there is no toggle in the
 interface to enable or disable it. To allow cross-account failover, you must
 configure at least two named accounts for the same provider.
@@ -350,6 +350,13 @@ process, and resumes the exact same session using the next available account
 with transcript history and runtime context preserved. If all configured
 accounts for a provider are limited, execution pauses until the earliest
 account becomes eligible again.
+
+While a Codex account signed in with ChatGPT is marked limited, the daemon asks
+Codex every few minutes whether the account works again. This reads the
+account's rate limits only and uses no quota. When Codex allows usage earlier,
+the account is released and waiting sessions continue; when Codex reports a new
+reset time, the saved time is updated. This needs Codex 0.154 or newer. API-key
+accounts, Claude, and Grok keep the reset time reported with the limit.
 
 ### Saved credentials
 

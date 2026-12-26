@@ -954,6 +954,12 @@ export class CodexAppServerClient {
             logger.debug('[CodexAppServer] Process error:', err);
         });
 
+        // A write can race the process exit. Unhandled, that EPIPE would take
+        // down the host process; pending requests settle on 'close' below.
+        proc.stdin?.on('error', (err) => {
+            logger.debug('[CodexAppServer] Stdin error:', err);
+        });
+
         proc.on('exit', (code, signal) => {
             logger.debug(`[CodexAppServer] Process exited: code=${code} signal=${signal}`);
             // Ignore stale process exits from prior generations during reconnect.
@@ -1735,6 +1741,14 @@ export class CodexAppServerClient {
         } while (cursor);
 
         return models;
+    }
+
+    /**
+     * Read the signed-in account's live rate limits. This is an account read,
+     * not a turn, so it uses no inference quota.
+     */
+    async readAccountRateLimits(): Promise<unknown> {
+        return await this.request('account/rateLimits/read', { excludeResetCreditDetails: true });
     }
 
     // ─── JSON-RPC transport ─────────────────────────────────────

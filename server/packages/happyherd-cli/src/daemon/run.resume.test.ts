@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { renameSync } from 'node:fs';
@@ -323,6 +323,8 @@ import {
 import { prepareCommanderContext } from '@/agentContext/commanderContext';
 import { resolveEffectiveSessionSettings } from '@/capabilities/sessionLaunchSettings';
 import { DefaultAssistantApi } from '@/api/defaultAssistant';
+import { CodexAppServerClient } from '@/codex/codexAppServerClient';
+import { CodexCooldownRefresher } from '@/credentialPool/codexCooldownRefresh';
 import * as defaultAssistantCommander from '@/agentContext/defaultAssistant';
 import { logger } from '@/ui/logger';
 
@@ -724,7 +726,7 @@ describe('daemon session continuity', () => {
 
   it.each([
     { trigger: 'expired', target: 'one' }, { trigger: 'timer', target: 'one' },
-    { trigger: 'expired', target: 'two' },
+    { trigger: 'expired', target: 'two' }, { trigger: 'refreshed', target: 'one' },
   ] as const)(
     'continues a persisted quota wait after daemon start when $trigger using $target', async ({ trigger, target }) => {
       const root = await mkdtemp(join(tmpdir(), 'daemon-recover-wait-'));
@@ -740,8 +742,20 @@ describe('daemon session continuity', () => {
         const { upsertCredentialAccount } = await vi.importActual<typeof import('@/credentialPool/store')>('@/credentialPool/store');
         const account = await upsertCredentialAccount({
           provider: 'codex', name: 'one', credential: { type: 'auth-file', path: join(root, 'auth.json') },
-          limitedUntil: trigger === 'timer' ? Date.now() + 800 : null,
+          limitedUntil: trigger === 'timer' ? Date.now() + 800 : trigger === 'refreshed' ? Date.now() + 3_600_000 : null,
         }, { paths, now: 1 });
+        if (trigger === 'refreshed') {
+          await writeFile(join(root, 'auth.json'), JSON.stringify({ tokens: { access_token: 'fixture', account_id: 'fixture' } }));
+          vi.spyOn(CodexAppServerClient.prototype, 'connect').mockResolvedValue();
+          vi.spyOn(CodexAppServerClient.prototype, 'readAccountRateLimits').mockResolvedValue({ ordinaryUsageAllowed: true });
+        }
+        let refresherStopped = false;
+        const disposeRefresher = CodexCooldownRefresher.prototype.dispose;
+        vi.spyOn(CodexCooldownRefresher.prototype, 'dispose').mockImplementation(async function (this: CodexCooldownRefresher) {
+          await disposeRefresher.call(this);
+          refresherStopped = true;
+        });
+        onTestFinished(() => expect(refresherStopped).toBe(true));
         const other = target === 'two' ? await upsertCredentialAccount({
           provider: 'codex', name: 'two', credential: { type: 'auth-file', path: join(root, 'other-auth.json') },
         }, { paths, now: 2 }) : account;
