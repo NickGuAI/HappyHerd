@@ -559,6 +559,34 @@ export async function resetCredentialAccountCooldown(
   });
 }
 
+/**
+ * Apply a live provider reading to the cooldown it was read for. Writes nothing
+ * and returns false when the account, its credential version, or its cooldown
+ * changed in the meantime: the newer state wins.
+ */
+export async function reconcileCredentialAccountCooldown(
+  observed: CredentialAccount,
+  limitedUntil: number | null,
+  options: { paths?: CredentialPoolPaths; now?: number } = {},
+): Promise<boolean> {
+  const paths = options.paths ?? defaultCredentialPoolPaths();
+  return serializeCredentialPoolState(paths, async () => {
+    const state = await readCredentialPoolStateUnlocked(paths);
+    const account = state.accounts.find((candidate) => (
+      candidate.provider === observed.provider
+      && candidate.id === observed.id
+      && candidate.credentialVersion === observed.credentialVersion
+      && candidate.limitedUntil === observed.limitedUntil
+      && candidate.updatedAt === observed.updatedAt
+    ));
+    if (!account || account.limitedUntil === limitedUntil) return false;
+    account.limitedUntil = limitedUntil;
+    account.updatedAt = options.now ?? Date.now();
+    await writeCredentialPoolStateUnlocked(state, paths);
+    return true;
+  });
+}
+
 export async function renameCredentialAccount(
   provider: CredentialProvider,
   name: string,

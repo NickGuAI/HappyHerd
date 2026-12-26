@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   loadManagedCodexAuth,
+  managedCodexAccessTokenExpired,
   refreshManagedCodexAuth,
 } from './codexAuth';
 import {
@@ -49,6 +50,19 @@ describe('managed Codex app-server authentication', () => {
       ...credentialAccountEnvironment(account),
     };
   }
+
+  it('reports expiry only from the access token itself', async () => {
+    const load = async (auth: unknown) => (await loadManagedCodexAuth(envFor(await createAccount(JSON.stringify(auth))), paths))!;
+    const withToken = (payload: unknown) => load({ tokens: {
+      access_token: `e30.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.sig`, account_id: 'chatgpt-account-fixture',
+    } });
+    const expiring = await withToken({ exp: 1_000 });
+    expect(managedCodexAccessTokenExpired(expiring, 999_999)).toBe(false);
+    expect(managedCodexAccessTokenExpired(expiring, 1_000_000)).toBe(true);
+    expect(managedCodexAccessTokenExpired(await withToken({}))).toBe(false);
+    expect(managedCodexAccessTokenExpired(await load({ tokens: { access_token: 'opaque', account_id: 'chatgpt-account-fixture' } }))).toBe(false);
+    expect(managedCodexAccessTokenExpired(await load({ OPENAI_API_KEY: 'sk-fixture-key' }))).toBe(false);
+  });
 
   it('loads API-key and ChatGPT credentials by stable account registration', async () => {
     const apiAccount = await createAccount(JSON.stringify({ OPENAI_API_KEY: 'sk-fixture-key' }));

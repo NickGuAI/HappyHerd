@@ -1,3 +1,8 @@
+# December 26 — Codex accounts come back as soon as they can
+
+- A Codex account marked limited is now checked with Codex every few minutes while the daemon runs. When Codex allows usage again before the saved time, the account is released and waiting sessions continue on their own; when Codex reports a new reset time, the saved time is updated. You no longer need **Reset cooldown** for this.
+- The check reads the account's rate limits only. It sends no prompt and uses no quota, and nothing runs while no Codex account is limited. It needs Codex 0.154 or newer and an account signed in with ChatGPT; API-key, Claude, and Grok accounts keep the reset time reported with the limit.
+
 # December 21 — Keep running sessions through the daemon update
 
 - Sessions that were running before you update to a daemon with control tokens stay connected. After the new daemon starts they register with it again within a few seconds and appear in `happyherd daemon list`; you no longer need to finish them before updating.

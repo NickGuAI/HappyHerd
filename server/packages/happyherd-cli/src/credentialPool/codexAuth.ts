@@ -186,6 +186,13 @@ export async function loadManagedCodexAuth(
   return readRegisteredCodexAuth(registration, paths);
 }
 
+/** Whether the access token's own expiry has passed. False when it carries none. */
+export function managedCodexAccessTokenExpired(auth: ManagedCodexAuth, now: number = Date.now()): boolean {
+  if (auth.kind !== 'chatgpt') return false;
+  const expiresAt = decodeJwtPayload(auth.accessToken)?.exp;
+  return typeof expiresAt === 'number' && expiresAt * 1_000 <= now;
+}
+
 function refreshUrl(env: NodeJS.ProcessEnv = process.env): string {
   const configured = env.CODEX_REFRESH_TOKEN_URL_OVERRIDE?.trim();
   return configured || DEFAULT_CODEX_REFRESH_URL;

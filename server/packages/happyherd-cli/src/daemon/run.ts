@@ -67,6 +67,7 @@ import { SessionProcessLifecycle } from './sessionProcessLifecycle';
 import { hasProviderProcessExited } from './processStatus';
 import { startHappyHerdTerminalDaemon } from './happyherdTerminalBoot';
 import { loadSessionRecords } from '@/api/sessionLookup';
+import { CodexCooldownRefresher } from '@/credentialPool/codexCooldownRefresh';
 import { CredentialAccountManager } from '@/credentialPool/manager';
 import {
   machineSessionSettingsEnvironment,
@@ -2741,6 +2742,11 @@ export async function startDaemon(): Promise<void> {
       return receipt.success ? 'accepted' : 'failed';
     };
     accountWaits.start();
+    const codexCooldowns = new CodexCooldownRefresher({
+      environment: ambientEnvironment,
+      onChanged: () => accountWaits.changed('codex'),
+    });
+    codexCooldowns.start();
     inspectLocalSession = async (request) => {
       const { session, active } = await readOwnedLocalSession(request.sessionId);
       const messages = await api.readRecentSessionMessages(session, request.limit);
@@ -2898,6 +2904,7 @@ export async function startDaemon(): Promise<void> {
         // isDaemonRunningCurrentlyInstalledHappyHerdVersion() === true, and exits —
         // leaving nothing running once we also exit.
         await automations.stop();
+        await codexCooldowns.dispose();
         accountWaits.dispose();
         await activeCredentialAccounts.dispose();
         await apiMachine.shutdown();
@@ -2976,6 +2983,7 @@ export async function startDaemon(): Promise<void> {
       await new Promise(resolve => setTimeout(resolve, 100));
 
       await automations.stop();
+      await codexCooldowns.dispose();
       accountWaits.dispose();
       await activeCredentialAccounts.dispose();
       await apiMachine.shutdown();
